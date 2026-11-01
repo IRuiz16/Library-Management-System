@@ -7,9 +7,16 @@ CREATE TABLE Authentication(
     Foreign Key(reader_id) REFERENCES Readers(reader_id) 
 )
 
+CREATE TABLE Authors(
+    auth_id int,
+    name varchar(80),
+
+    Primary Key(auth_id)
+)
+
 CREATE TABLE Books(
     ISBN varchar(20),
-    auth_no int,
+    auth_id int,
     title varchar(45),
     genre varchar(45),
     publisher_id int,
@@ -17,6 +24,7 @@ CREATE TABLE Books(
 
     Primary Key(ISBN),
     Foreign Key(publisher_id) REFERENCES Publisher(publisher_id)
+    Foreign Key(auth_id) REFERENCES Authors(auth_id)
 )
 
 CREATE TABLE Reports(
@@ -64,7 +72,7 @@ CREATE TABLE Reserve(
     due_date DATE,
     return_adte DATE,
 
-    Primary Key(reserve_date),
+    Primary Key(reserve_id),
     Foreign Key (reader_id) REFERENCES Readers(reader_id),
     Foreign Key (ISBN) REFERENCES Books(ISBN)
 )
