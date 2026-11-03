@@ -1,20 +1,21 @@
 CREATE DATABASE LibraryDB;
+USE LibraryDB;
 
-CREATE TABLE IF NOT EXISTS Authors(
+CREATE TABLE Authors(
     auth_id int,
     name varchar(80),
 
     Primary Key(auth_id)
 );
 
-CREATE TABLE IF NOT EXISTS Staff(
+CREATE TABLE Staff(
     staff_id int,
     name varchar(80),
 
     Primary Key(staff_id)
 );
 
-CREATE TABLE IF NOT EXISTS Readers(
+CREATE TABLE Readers(
     reader_id int,
     email varchar(45) unique,
     name varchar(80),
@@ -24,14 +25,14 @@ CREATE TABLE IF NOT EXISTS Readers(
     Primary Key(reader_id)
 );
 
-CREATE TABLE IF NOT EXISTS Publisher(
+CREATE TABLE Publisher(
     publisher_id int,
     name varchar(45),
 
     Primary Key(publisher_id)
 );
 
-CREATE TABLE IF NOT EXISTS Authentication(
+CREATE TABLE Authentication(
     login_id int,
     reader_id int,
     password varchar(45) NOT NULL,
@@ -40,7 +41,7 @@ CREATE TABLE IF NOT EXISTS Authentication(
     Foreign Key(reader_id) REFERENCES Readers(reader_id) 
 );
 
-CREATE TABLE IF NOT EXISTS Books(
+CREATE TABLE Books(
     ISBN varchar(13),
     auth_id int,
     title varchar(45),
@@ -54,7 +55,7 @@ CREATE TABLE IF NOT EXISTS Books(
     Foreign Key(auth_id) REFERENCES Authors(auth_id)
 );
 
-CREATE TABLE IF NOT EXISTS Reports(
+CREATE TABLE Reports(
     report_no int,
     issue varchar(80),
     reader_id int NOT NULL,
@@ -67,7 +68,7 @@ CREATE TABLE IF NOT EXISTS Reports(
     Foreign Key (staff_id) REFERENCES Staff(staff_id)
 );
 
-CREATE TABLE IF NOT EXISTS Reserve(
+CREATE TABLE Reserve(
     reserve_id int,
     reader_id int NOT NULL,
     ISBN varchar(13) NOT NULL,
@@ -80,7 +81,7 @@ CREATE TABLE IF NOT EXISTS Reserve(
     Foreign Key (ISBN) REFERENCES Books(ISBN)
 );
 
-CREATE TABLE IF NOT EXISTS Wrote(
+CREATE TABLE Wrote(
     auth_id int NOT NULL,
     ISBN varchar(13) NOT NULL,
 
