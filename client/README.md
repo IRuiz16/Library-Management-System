@@ -1,16 +1,42 @@
-# React + Vite
+# Chapter reader frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React and Vite frontend for the Library Management System. The first phase covers reader login, a personal overview, current loans and overdue reminders, searchable borrowing history, and a read-only reader profile. The visual brand “Chapter” can be renamed independently of the database.
 
-Currently, two official plugins are available:
+## Run locally
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Open a terminal in `client`:
 
-## React Compiler
+```sh
+npm install
+npm run dev
+```
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Open the local URL printed by Vite. Select **Explore demo account** to review the complete reader flow without the backend. `npm run build` creates the production build in `dist`.
 
-## Expanding the ESLint configuration
+Demo records are fictional and separate from the SQL seed data. Their dates are relative to today to demonstrate upcoming and overdue loans. No demo action changes the database. Refreshing the page returns to sign-in; neither credentials nor account records are persisted in browser storage.
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+## Python API integration
+
+The existing Python backend is empty, so real authentication is not implemented by this frontend. Copy `.env.example` to `.env.local`, set `VITE_API_BASE_URL` to your Python API origin/prefix, and restart Vite when these endpoints are ready:
+
+- `POST /auth/login`: accepts `{ "email": "...", "password": "..." }`; validates a hashed password and creates a secure HTTP-only session cookie. Return 200 or 204 on success and 401 for rejected credentials.
+- `GET /readers/me`: returns the signed-in reader as `{ "reader_id": 1, "name": "...", "email": "...", "phone_no": "...", "address": "..." }`.
+- `GET /readers/me/loans`: returns an array of that reader's loans, joining `reserve`, `books`, and `authors`. Each record has `reserve_id`, `ISBN`, `title`, `author`, `genre`, `reserve_date`, `due_date`, and `return_date`. Dates use `YYYY-MM-DD`; `return_date` is null for active loans. Include both active and returned records.
+- `POST /auth/logout`: invalidates the session cookie and returns 200 or 204.
+
+These are proposed endpoint contracts, not endpoints that already exist. `src/api.js` is the single integration point. No request is sent on sign-in until an API URL is configured. Requests include credentials for cookie sessions. The backend must allow the exact frontend origin with credentials if served on a different origin, enforce reader ownership on every request, protect session mutations against CSRF, and set appropriate cookie flags for the deployment. Use HTTPS in production. No secret belongs in a `VITE_` environment variable.
+
+## Proposal alignment and scope
+
+This phase follows the requested priority of login and the reader page. The proposal describes member self-service as a stretch goal; librarian management, inventory editing, checkouts, and returns remain future workflows. Readers can inspect their loans and profile but cannot modify library records. Active loans have a null return date; overdue loans have a due date earlier than today. Borrowing history includes returned books. The 14-day policy is displayed; the backend must set and enforce checkout dates and due dates. No fine amounts or online payments are invented because the fine policy is not defined.
+
+The existing SQL schema links `readers.login_id` to `authentication.login_id`; authenticate through that relationship rather than assuming the proposal's earlier ERD structure. The database and Python files are unchanged.
+
+## Manual verification
+
+1. Open the login page; check required email/password validation and the password visibility control.
+2. With no API URL, submit a valid-looking email and password. A clear message explains that live authentication is not connected.
+3. Open the demo; confirm three active loans, one overdue, and one returned record.
+4. Open borrowing history, search by title/author/ISBN, change status filters, and check the no-results state.
+5. Open My profile, then sign out. Refresh to confirm the app returns to sign-in.
+6. Check narrow and wide screens and keyboard navigation.
