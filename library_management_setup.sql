@@ -16,26 +16,28 @@ CREATE TABLE publisher (
   name VARCHAR(100) NOT NULL UNIQUE
 ) ENGINE=InnoDB;
 
+CREATE TABLE authentication (
+    login_id INT PRIMARY KEY AUTO_INCREMENT,
+    password VARCHAR(255) NOT NULL
+) ENGINE=InnoDB;
+
 CREATE TABLE staff (
-  staff_id INT PRIMARY KEY AUTO_INCREMENT,
-  name VARCHAR(80) NOT NULL
+    staff_id INT PRIMARY KEY AUTO_INCREMENT,
+    login_id INT UNIQUE,
+    name VARCHAR(80) NOT NULL,
+    FOREIGN KEY (login_id) REFERENCES authentication(login_id)
+        ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 CREATE TABLE readers (
-  reader_id INT PRIMARY KEY AUTO_INCREMENT,
-  email VARCHAR(120) NOT NULL UNIQUE,
-  name VARCHAR(80) NOT NULL,
-  phone_no VARCHAR(25),
-  address VARCHAR(160)
-) ENGINE=InnoDB;
-
-CREATE TABLE authentication (
-  login_id INT PRIMARY KEY AUTO_INCREMENT,
-  reader_id INT NOT NULL UNIQUE,
-  staff_id INT NOT NULL UNIQUE,
-  password VARCHAR(255) NOT NULL,
-  FOREIGN KEY (reader_id) REFERENCES readers(reader_id) ON DELETE CASCADE,
-  FOREIGN KEY (staff_id) REFERENCES staff(staff_id) ON DELETE CASCADE
+    reader_id INT PRIMARY KEY AUTO_INCREMENT,
+    login_id INT UNIQUE,
+    email VARCHAR(120) NOT NULL UNIQUE,
+    name VARCHAR(80) NOT NULL,
+    phone_no VARCHAR(25),
+    address VARCHAR(160),
+    FOREIGN KEY (login_id) REFERENCES authentication(login_id)
+        ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 CREATE TABLE books (
@@ -186,10 +188,21 @@ INSERT INTO readers (reader_id, email, name, phone_no, address) VALUES
   (29, 'reader29@example.com', 'Noel Bailey', '555-010-0029', '296 Sample Street, Milwaukee, WI'),
   (30, 'reader30@example.com', 'Robin Stone', '555-010-0030', '303 Sample Street, Milwaukee, WI');
 
--- Demo login password for every reader: LibraryDemo2026!
--- Compare with SHA2(entered_password, 256) in the app, not plaintext.
-INSERT INTO authentication (login_id, reader_id, password)
-SELECT reader_id, reader_id, SHA2('LibraryDemo2026!', 256) FROM readers;
+INSERT INTO authentication (login_id, password)
+SELECT reader_id, SHA2('LibraryDemo2026!', 256)
+FROM readers;
+
+UPDATE readers
+SET login_id = reader_id
+WHERE reader_id > 0;
+
+INSERT INTO authentication (login_id, password)
+SELECT staff_id + 30, SHA2('LibraryDemo2026!', 256)
+FROM staff;
+
+UPDATE staff
+SET login_id = staff_id + 30
+WHERE staff_id > 0;
 
 INSERT INTO books (ISBN, auth_id, title, genre, summary, publisher_id, publication_year) VALUES
   ('9780000000001', 1, 'The Lantern Archive', 'Mystery', 'A fictional library catalog entry for The Lantern Archive.', 1, 2018),
