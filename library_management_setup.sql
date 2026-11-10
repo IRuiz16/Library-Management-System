@@ -32,8 +32,10 @@ CREATE TABLE readers (
 CREATE TABLE authentication (
   login_id INT PRIMARY KEY AUTO_INCREMENT,
   reader_id INT NOT NULL UNIQUE,
+  staff_id INT NOT NULL UNIQUE,
   password VARCHAR(255) NOT NULL,
-  FOREIGN KEY (reader_id) REFERENCES readers(reader_id) ON DELETE CASCADE
+  FOREIGN KEY (reader_id) REFERENCES readers(reader_id) ON DELETE CASCADE,
+  FOREIGN KEY (staff_id) REFERENCES staff(staff_id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 CREATE TABLE books (
