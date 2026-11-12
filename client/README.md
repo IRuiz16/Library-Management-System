@@ -40,3 +40,21 @@ The existing SQL schema links `readers.login_id` to `authentication.login_id`; a
 4. Open borrowing history, search by title/author/ISBN, change status filters, and check the no-results state.
 5. Open My profile, then sign out. Refresh to confirm the app returns to sign-in.
 6. Check narrow and wide screens and keyboard navigation.
+
+## Book search and reservations
+
+Select **Search books** in the reader sidebar. Search all fields or choose title, author, or ISBN; filter by availability. Each result shows available and total physical copies. Select the cover or title for the summary, publisher, publication year, genre, ISBN, and copy counts. Titles with zero available copies can be reserved; duplicate waiting requests are prevented and shown under Your reservations. Available books are checked out through a librarian.
+
+In demo mode, the catalog is fictional and reservations last for the current signed-in demo session, including navigation between pages. Signing out or refreshing clears them. No demo reservation changes MySQL.
+
+For live mode, implement these additional endpoints in the Python backend:
+
+- `GET /books`: returns an array of `{ ISBN, title, author, genre, summary, publisher, publication_year, total_copies, available_copies }`. ISBN is a string; both counts are nonnegative integers. Summary is a string (empty if unknown). Count available copies by excluding `REPAIR` copies and copies with an active loan (`return_date IS NULL`); count each physical copy only once. `src/catalog.js` includes the equivalent calculation for reference and tests.
+- `GET /readers/me/holds`: returns the authenticated reader's hold records as `{ hold_id, ISBN, status }`, where active requests have status `WAITING`.
+- `POST /readers/me/holds`: accepts `{ ISBN }` and returns the new `{ hold_id, ISBN, status: "WAITING" }`. Infer the reader from the authenticated session. Atomically recheck availability and duplicate waiting holds on the server; never trust the frontend's copy counts or accept an arbitrary reader ID.
+
+These contracts are prepared in `src/api.js`; the Python endpoints do not exist yet. Failed requests are displayed rather than reported as successful reservations. Requests have a 15-second timeout and the catalog can be reloaded.
+
+**Schema note:** the current `reserve` table represents actual copy loans and requires a non-null `copy_id`. A waiting reservation for an unavailable title needs its own holds table (or a deliberately revised schema). Do not insert waiting requests as active copy loans: that would conflict with the unique active-copy rule. No SQL changes are made by this frontend update.
+
+Run search and reservation rule tests with `node --test catalog.test.js`. Manually check search by title, author, and ISBN; the no-results state; availability filters; unavailable-book reservation and duplicate prevention; book details with keyboard close/focus trapping; and reservation state after navigating to another page and back.
