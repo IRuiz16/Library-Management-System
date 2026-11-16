@@ -1,6 +1,6 @@
 # Chapter reader frontend
 
-React and Vite frontend for the Library Management System. The first phase covers reader login, a personal overview, current loans and overdue reminders, searchable borrowing history, and a read-only reader profile. The visual brand “Chapter” can be renamed independently of the database.
+React and Vite frontend for the Library Management System. The first phase covers reader login, a personal overview, current loans and overdue reminders, current loans with optional searchable history, and a read-only reader profile. The visual brand “Chapter” can be renamed independently of the database.
 
 ## Run locally
 
@@ -28,7 +28,7 @@ These are proposed endpoint contracts, not endpoints that already exist. `src/ap
 
 ## Proposal alignment and scope
 
-This phase follows the requested priority of login and the reader page. The proposal describes member self-service as a stretch goal; librarian management, inventory editing, checkouts, and returns remain future workflows. Readers can inspect their loans and profile but cannot modify library records. Active loans have a null return date; overdue loans have a due date earlier than today. Borrowing history includes returned books. The 14-day policy is displayed; the backend must set and enforce checkout dates and due dates. No fine amounts or online payments are invented because the fine policy is not defined.
+This phase follows the requested priority of login and the reader page. The proposal describes member self-service as a stretch goal; librarian management, inventory editing, checkouts, and returns remain future workflows. Readers can inspect their loans and profile but cannot modify library records. Active loans have a null return date; overdue loans have a due date earlier than today. Loans shows current checkouts by default; Show history includes returned books. The 14-day policy is displayed; the backend must set and enforce checkout dates and due dates. No fine amounts or online payments are invented because the fine policy is not defined.
 
 The existing SQL schema links `readers.login_id` to `authentication.login_id`; authenticate through that relationship rather than assuming the proposal's earlier ERD structure. The database and Python files are unchanged.
 
@@ -37,7 +37,7 @@ The existing SQL schema links `readers.login_id` to `authentication.login_id`; a
 1. Open the login page; check required email/password validation and the password visibility control.
 2. With no API URL, submit a valid-looking email and password. A clear message explains that live authentication is not connected.
 3. Open the demo; confirm three active loans, one overdue, and one returned record.
-4. Open borrowing history, search by title/author/ISBN, change status filters, and check the no-results state.
+4. Open Loans and confirm only current checkouts appear, ordered by due date. Enable Show history to include returned books and their return dates, then disable it to return to current loans. Search by title/author/ISBN in both views and check the no-results state.
 5. Open My profile, then sign out. Refresh to confirm the app returns to sign-in.
 6. Check narrow and wide screens and keyboard navigation.
 
