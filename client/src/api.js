@@ -28,3 +28,9 @@ export async function signIn(email, password, signal) {
   return { reader, loans }
 }
 export function signOut() { return request('/auth/logout', { method: 'POST' }) }
+
+export function getCatalog(signal) { return request('/books', { signal }) }
+export function getMyReservations(signal) { return request('/readers/me/holds', { signal }) }
+export function reserveBook(ISBN, signal) {
+  return request('/readers/me/holds', { method: 'POST', body: JSON.stringify({ ISBN }), signal })
+}
