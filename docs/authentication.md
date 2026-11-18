@@ -25,7 +25,59 @@ npm run dev
 
 5. Open the URL Vite prints, normally `http://localhost:5173`. Vite forwards `/api` requests to Python on port 8000. Keep `VITE_API_BASE_URL` unset for this default setup; remove any old override pointing at port 5000. Restart Vite after changing its configuration. `server/pyproject.toml` retains the project's Python 3.14 requirement; uv can install that interpreter when needed.
 
-## Follow the code in this order
+## Backend review order and where the SQL lives
+
+Start with `server/queries/auth_queries.py`. This file contains all ten SQL
+statements used by the authentication workflow, written as readable multiline
+strings. Each statement has a name used in `auth_service.py`:
+
+- `INSERT_LOGIN`: add the password hash to `authentication`.
+- `INSERT_READER`: add the reader linked to the generated `login_id`.
+- `FIND_LOGIN`: look up the reader and stored password hash by email.
+- `UPDATE_PASSWORD`: upgrade an older seed password hash after a successful login.
+- `FIND_CURRENT_READER`: use the active session to retrieve that reader's profile.
+- `FIND_READER_LOANS`: join loans, books, and authors for that reader.
+- `INSERT_SESSION`: remember which reader has logged in and when the login expires.
+- `DELETE_SESSION`: end a login, including when logging out.
+- `DELETE_EXPIRED_SESSIONS`: remove expired logins.
+- `CHECK_SESSION_TABLE`: check whether the session table is already installed.
+
+`%s` means "Python supplies this value." For example,
+`cursor.execute(sql.FIND_LOGIN, (email,))` safely supplies the entered email to
+`WHERE readers.email = %s`. Password verification happens in Python against the
+stored hash. The query does not compare a plaintext password with a database field.
+
+Review the backend in this order:
+
+1. `server/queries/auth_queries.py`: what SQL runs.
+2. `server/services/auth_service.py`: when it runs. The account operations are at
+   the top in order: register, log in, retrieve reader/loans, log out. Connection,
+   session, and setup helpers are below those operations.
+3. `server/services/password_service.py`: `hash_password()` creates the stored
+   hash; `verify_password()` checks an entered password with the same calculation.
+4. `server/routes/auth_route.py`: API endpoints, input checks, and browser cookies.
+5. `server/config/db.py`: how Python connects to MySQL.
+6. `server/src/main.py`: application startup and route registration.
+7. `server/tests/test_auth.py`: checks of the complete flow.
+
+Registration is one transaction: insert a login, obtain its generated ID, insert
+the linked reader, then commit. MySQL assigns unique IDs automatically and rejects
+duplicate emails. A failed signup rolls back both inserts. Login finds the email,
+checks the password, and records that reader's ID in a session. Profile and loan
+requests use that session. Logout deletes the session and clears the cookie.
+
+The short compatibility check for the original SHA-256 seed hashes is retained so
+existing accounts continue to work. New passwords use one salted scrypt format;
+older seed hashes are upgraded on successful login without changing the password.
+There is no password reset or database reset as part of this simplification.
+
+For database definitions and initial data, review
+`database/library_management_setup.sql`. For the added session table, review
+`database/auth_sessions.sql`. Those SQL files define the tables; the query file
+contains the statements the running application executes. The query file is Python
+containing SQL strings: it is imported by the backend, not run as a SQL setup script.
+
+## Frontend and application reference
 
 ### 1. `client/src/App.jsx`
 
@@ -57,7 +109,7 @@ The API never accepts a reader ID from the browser to choose whose private infor
 
 ### 5. `server/services/auth_service.py`
 
-Contains the parameterized SQL and transaction boundaries. Registration inserts an `authentication` row, uses its generated `login_id` when inserting the `readers` row, and creates the session in the same transaction. A duplicate email rolls back all of those inserts. The session stores a hash of a random token, reader ID, and an 8-hour expiry. The raw token is only in an HTTP-only cookie; logout deletes its hash from MySQL. Signing into another account in the same browser rotates the previous session.
+Calls the SQL statements in `server/queries/auth_queries.py` and manages transactions. Registration inserts an `authentication` row, uses its generated `login_id` when inserting the `readers` row, and creates the session in the same transaction. A duplicate email rolls back all of those inserts. The session stores a hash of a random token, reader ID, and an 8-hour expiry. The raw token is only in an HTTP-only cookie; logout deletes its hash from MySQL. Signing into another account in the same browser rotates the previous session.
 
 Profile lookup joins `reader_sessions` to `readers`. Loan lookup joins `reserve`, `books`, and `authors`, filtered by the session's `reader_id`. Active/returned loans retain the existing null/non-null `return_date` meaning.
 
