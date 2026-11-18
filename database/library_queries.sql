@@ -1,4 +1,4 @@
--- Users and View Active Loans 
+-- Search readers by name, email, or reader_id. Use parameterized query to prevent SQL injection.
 -- (Change LIKE '%Alex%' to use '%s%' in actual implementation)
 SELECT reader_id, name, email, phone_no, address
 FROM readers
@@ -67,7 +67,7 @@ ORDER BY days_overdue DESC;
 SELECT * FROM overdue_loans ORDER BY days_overdue DESC;
 
 -- Book conditions from maintenance reports. Trace books needing inspection
-SELECT 
+SELECT DISTINCT
     bc.copy_id,
     b.ISBN,
     b.title,
@@ -103,3 +103,32 @@ LEFT JOIN reserve r ON s.staff_id = r.staff_id
 LEFT JOIN reports rep ON s.staff_id = rep.staff_id
 GROUP BY s.staff_id, s.name
 ORDER BY checkouts_processed DESC;
+
+-- Update an existing librarian's name
+UPDATE staff
+SET name = :new_name
+WHERE staff_id = :staff_id;
+
+-- Update an existing librarian's password
+UPDATE authentication
+SET password = SHA2(:new_password, 256)
+WHERE login_id = (
+    SELECT login_id
+    FROM staff
+    WHERE staff_id = :staff_id
+);
+
+-- Total number of books borrowed by each reader
+SELECT
+    rd.reader_id,
+    rd.name AS reader_name,
+    COUNT(r.reserve_id) AS total_borrowed
+FROM readers rd
+LEFT JOIN reserve r ON rd.reader_id = r.reader_id
+GROUP BY rd.reader_id, rd.name
+ORDER BY total_borrowed DESC;
+
+-- Check whether a login belongs to a librarian
+SELECT staff_id
+FROM staff
+WHERE login_id = :login_id;
