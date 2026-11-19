@@ -17,10 +17,108 @@ def connect(autocommit=False):
         port=int(os.environ.get("DB_PORT", "3306")),
         user=require_env("DB_USER"),
         password=require_env("DB_PASSWORD"),
-        database="LibraryDB"
+        database="library_management"
     )
     conn.autocommit = autocommit
     return conn
+
+def get_catalog(conn):
+    """Get all books and their copy availability."""
+    cursor = conn.cursor(dictionary=True)
+
+    query = """
+        SELECT b.ISBN, b.title, a.name AS author_name, b.genre, ba.available_copies as copiesAvailable, ba.total_copies as totalCopies
+        FROM books b
+        JOIN authors a ON b.auth_id = a.auth_id
+        LEFT JOIN book_availability ba ON b.ISBN = ba.ISBN
+        ORDER BY b.title ASC
+    """
+
+    cursor.execute(query)
+    results = cursor.fetchall()
+    cursor.close()
+
+    return results
+
+def get_dashboard_stats(conn):
+    """Get total books, active loans, and overdue loans."""
+    cursor = conn.cursor(dictionary=True)
+
+    query = """
+        SELECT
+            (SELECT COUNT(*) FROM books) AS total_books,
+            (SELECT COUNT(*) FROM reserve WHERE return_date IS NULL) AS active_loans,
+            (SELECT COUNT(*) FROM overdue_loans) AS overdue_loans
+        FROM dual
+    """
+
+    cursor.execute(query)
+    results = cursor.fetchall()
+    cursor.close()
+
+    return results
+
+def get_all_loans(conn):
+    """Get all loans with reader and book information."""
+    cursor = conn.cursor(dictionary=True)
+
+    query = """
+        SELECT
+            r.reserve_id,
+            b.ISBN,
+            b.title,
+            a.name AS author,
+            rd.name AS readerName,
+            rd.reader_id AS readerId,
+            r.reserve_date,
+            r.due_date,
+            r.return_date,
+            r.copy_id,
+            s.name AS staffName
+        FROM reserve AS r
+        JOIN books AS b ON r.ISBN = b.ISBN
+        JOIN authors AS a ON b.auth_id = a.auth_id
+        JOIN readers AS rd ON r.reader_id = rd.reader_id
+        LEFT JOIN staff AS s ON r.staff_id = s.staff_id
+        ORDER BY r.reserve_date DESC, r.reserve_id DESC;
+    """
+
+    cursor.execute(query)
+    results = cursor.fetchall()
+    cursor.close()
+
+    return results
+
+def get_librarian_members(conn):
+    """Get all readers and their active loan counts."""
+    cursor = conn.cursor(dictionary=True)
+
+    query = """
+        SELECT
+            rd.reader_id,
+            rd.name,
+            rd.email,
+            rd.phone_no,
+            rd.address,
+            COUNT(
+                CASE WHEN r.return_date IS NULL THEN 1 END
+            ) AS activeLoans
+        FROM readers AS rd
+        LEFT JOIN reserve AS r ON rd.reader_id = r.reader_id
+        GROUP BY
+            rd.reader_id,
+            rd.name,
+            rd.email,
+            rd.phone_no,
+            rd.address
+        ORDER BY rd.name;
+    """
+
+    cursor.execute(query)
+    results = cursor.fetchall()
+    cursor.close()
+
+    return results
 
 def search_readers(conn, search_term="", exact_id=None):
     """Search readers by name, email, or exact reader ID."""
@@ -106,6 +204,34 @@ def get_current_loans(conn):
         LEFT JOIN staff s ON r.staff_id = s.staff_id
         WHERE r.return_date IS NULL
         ORDER BY r.due_date ASC
+    """
+
+    cursor.execute(query)
+    results = cursor.fetchall()
+    cursor.close()
+
+    return results
+
+def get_recent_loans(conn):
+    cursor = conn.cursor(dictionary=True)
+
+    query = """
+        SELECT
+            r.reserve_id,
+            r.ISBN,
+            b.title,
+            a.name AS author,
+            rd.name AS readerName,
+            rd.reader_id AS readerId,
+            r.reserve_date,
+            r.due_date,
+            r.return_date
+        FROM reserve r
+        JOIN books b ON r.ISBN = b.ISBN
+        JOIN authors a ON b.auth_id = a.auth_id
+        JOIN readers rd ON r.reader_id = rd.reader_id
+        ORDER BY r.reserve_date DESC
+        LIMIT 5
     """
 
     cursor.execute(query)
