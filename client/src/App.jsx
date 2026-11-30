@@ -96,7 +96,15 @@ function Dashboard({ account, demo, onLogout }) {
     catch { setError('Unable to sign out. Please try again.'); setLogoutBusy(false) }
   }
   return <div className="app-shell"><aside className="sidebar"><Brand /><p className="nav-label">MY LIBRARY</p><nav aria-label="Main navigation">{['Overview', 'Search books', 'Loans', 'My profile'].map((item, index) => <button key={item} className={page === item ? 'nav-item selected' : 'nav-item'} onClick={() => setPage(item)} aria-current={page === item ? 'page' : undefined}><span className="nav-symbol" aria-hidden="true">{['▦', '⌕', '◷', '♙'][index]}</span>{item}{page === item && <span className="nav-dot" />}</button>)}</nav><div className="sidebar-note"><span className="eyebrow">A FRIENDLY REMINDER</span><h3>Enjoy every chapter.</h3><p>Books are borrowed for 14 days. Return your copies to the library to keep the stories moving.</p></div><div className="sidebar-account"><span className="avatar">{reader.name[0]}</span><div><strong>{reader.name}</strong><small>Reader #{reader.reader_id}</small></div><button className="signout" onClick={logout} disabled={logoutBusy} aria-label="Log out">{logoutBusy ? 'Logging out…' : 'Log out'}</button></div></aside>
-    <div className="workspace"><header className="topbar"><span>My library <span className="breadcrumb">/ {page}</span></span><span className="today">{new Date().toLocaleDateString(undefined, { weekday: 'short', month: 'long', day: 'numeric' })}</span></header>
+    <div className="workspace"><header className="topbar">
+      <span>My library <span className="breadcrumb">/ {page}</span></span>
+      <div className="topbar-actions">
+        <span className="today">{new Date().toLocaleDateString(undefined, { weekday: 'short', month: 'long', day: 'numeric' })}</span>
+        <button type="button" className="logout-button" onClick={logout} disabled={logoutBusy}>
+          {logoutBusy ? 'Logging out…' : 'Log out'}
+        </button>
+      </div>
+    </header>
       <main className="dashboard-main" id="main-content">{demo && <div className="demo-banner"><span><strong>Demo account</strong> · You’re viewing fictional library records.</span><button onClick={logout}>Exit demo <span aria-hidden="true">↗</span></button></div>}{error && <p role="alert" className="error-message">{error}</p>}
       <div className="page-heading"><div><span className="eyebrow">YOUR READING SPACE</span><h1>{page === 'Overview' ? `Hello, ${reader.name.split(' ')[0]}.` : page === 'Search books' ? 'Your next great read.' : page === 'Loans' ? 'Your loans.' : 'Your library profile.'}</h1><p className="muted">{page === 'Overview' ? 'A new day, another chapter. Here’s your library at a glance.' : page === 'Search books' ? 'Search the collection, check availability, and reserve your next read.' : page === 'Loans' ? showHistory ? 'Current and past checkouts, all in one place.' : 'Your current checkouts and due dates. Show history to include returned books.' : 'The details associated with your reader account.'}</p></div><span className="reader-tag">READER PORTAL</span></div>
       {page === 'Overview' && <>
