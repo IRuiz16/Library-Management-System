@@ -46,6 +46,7 @@ function BookDialog({ book, children, onClose }) {
 export default function SearchBooks({ demo, visible }) {
   const [books, setBooks] = useState(() => demo ? createDemoCatalog() : [])
   const [holds, setHolds] = useState([])
+  const [holdsReady, setHoldsReady] = useState(demo)
   const [query, setQuery] = useState('')
   const [field, setField] = useState('all')
   const [availability, setAvailability] = useState('all')
@@ -63,21 +64,33 @@ export default function SearchBooks({ demo, visible }) {
     const controller = new AbortController()
     let current = true
     const timeout = setTimeout(() => controller.abort(), 15000)
-    setLoading(true)
-    setError('')
-    Promise.all([getCatalog(controller.signal), getMyReservations(controller.signal)]).then(([catalog, reservations]) => {
+    // Schedule loading state with the request rather than during effect setup.
+    const catalogRequest = Promise.resolve().then(() => {
       if (!current) return
-      if (!validCatalog(catalog) || !validHolds(reservations)) throw new Error('The library service returned incomplete catalog data.')
-      setBooks(catalog); setHolds(reservations)
+      setLoading(true)
+      setError('')
+      setHoldsReady(false)
+      return getCatalog(controller.signal)
+    }).then(catalog => {
+      if (!current) return
+      if (!validCatalog(catalog)) throw new Error('The library service returned incomplete catalog data.')
+      setBooks(catalog)
     }).catch(err => {
       if (current) setError(controller.signal.aborted ? 'The catalog request timed out. Please try again.' : err.message || 'Unable to load the catalog.')
-    }).finally(() => { clearTimeout(timeout); if (current) setLoading(false) })
+    }).finally(() => { if (current) setLoading(false) })
+    const holdsRequest = getMyReservations(controller.signal).then(reservations => {
+      if (!current) return
+      if (!validHolds(reservations)) throw new Error('Invalid reservation data.')
+      setHolds(reservations)
+      setHoldsReady(true)
+    }).catch(() => { if (current) setHolds([]) })
+    Promise.allSettled([catalogRequest, holdsRequest]).finally(() => clearTimeout(timeout))
     return () => { current = false; clearTimeout(timeout); controller.abort() }
   }, [demo, visible, attempt])
   const matches = books.filter(book => matchesBook(book, query, field) && (availability === 'all' || (availability === 'available' ? book.available_copies > 0 : book.available_copies === 0)))
   const isReserved = book => holds.some(hold => hold.ISBN === book.ISBN && hold.status === 'WAITING')
   async function reserve(book) {
-    if (submitting.current) return
+    if (submitting.current || !holdsReady) return
     const problem = reservationError(book, holds)
     if (problem) { setError(problem); return }
     submitting.current = true
@@ -96,6 +109,7 @@ export default function SearchBooks({ demo, visible }) {
   }
   function reserveButton(book) {
     if (book.available_copies > 0) return <p className="checkout-help">Visit your librarian to borrow an available copy.</p>
+    if (!holdsReady) return null
     return <button className="button primary reserve-button" disabled={Boolean(pending) || isReserved(book)} onClick={() => reserve(book)}>{pending === book.ISBN ? 'Reserving...' : isReserved(book) ? 'Reservation requested' : 'Reserve this book'}</button>
   }
   return <section hidden={!visible} aria-label="Search the library catalog">

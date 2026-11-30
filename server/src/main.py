@@ -10,7 +10,9 @@ from fastapi.responses import JSONResponse
 from mysql.connector import Error as DatabaseError
 
 from config.db import connect_db  # Loads server/.env before reading settings.
-from routes.auth_route import router as auth_router
+from routes.api import router as api_router
+from starlette.middleware.sessions import SessionMiddleware
+import secrets
 from services.auth_service import initialize_sessions
 
 logger = logging.getLogger(__name__)
@@ -39,7 +41,7 @@ async def protect_browser_requests(request: Request, call_next):
     if request.method not in ('GET', 'HEAD', 'OPTIONS') and request.headers.get('sec-fetch-site') == 'cross-site':
         return JSONResponse(status_code=403, content={'detail': 'Cross-site requests are not allowed.'})
     response = await call_next(request)
-    if request.url.path.startswith('/api/auth/') or request.url.path.startswith('/api/readers/me'):
+    if request.url.path.startswith('/api/auth/') or request.url.path.startswith('/api/readers/me') or request.url.path.startswith('/api/librarian/'):
         response.headers['Cache-Control'] = 'no-store'
     return response
 
@@ -50,7 +52,12 @@ async def database_error(request: Request, error: DatabaseError):
     return JSONResponse(status_code=503, content={'detail': 'The library database is unavailable. Please try again later.'})
 
 
-app.include_router(auth_router, prefix='/api')
+app.add_middleware(SessionMiddleware,
+                   secret_key=os.getenv('SESSION_SECRET') or secrets.token_urlsafe(32),
+                   session_cookie='librarian_session', path='/api',
+                   https_only=os.getenv('COOKIE_SECURE', 'false').lower() == 'true')
+
+app.include_router(api_router)
 
 
 @app.exception_handler(RequestValidationError)

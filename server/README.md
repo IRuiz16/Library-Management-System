@@ -1,0 +1,45 @@
+# Library backend
+
+From the repository root, install dependencies and start FastAPI:
+
+```powershell
+uv sync --project server
+uv run --project server uvicorn src.main:app --app-dir server --reload
+```
+
+Configure MySQL with `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, and
+`DB_NAME` in `server/.env`. Load the library schema before the first startup.
+Startup checks the reader session table and creates it if needed.
+
+The API runs at `http://localhost:8000`; interactive documentation is at `/docs`.
+
+- `GET /api/health` checks the database connection.
+- `GET /api/books` returns the catalog with author, publisher, and copy counts.
+- `GET /api/books?search=lantern` searches partial titles/authors or an exact ISBN.
+- `GET /api/books/search/lantern` exposes the same search using the existing path.
+- Authentication, registration, reader profiles, and loans retain their existing routes.
+- Librarian login, logout, dashboard, searches, reports, inspection, and staff
+  endpoints are available under `/api/librarian`.
+
+Reader authentication uses the `chapter_session` cookie. Librarian authentication
+uses a separate signed `librarian_session` cookie. Configure `SESSION_SECRET` in
+`server/.env` with a stable random value to preserve librarian sessions across
+server restarts. Without it, a temporary secret is generated at startup.
+
+`src/main.py` owns application startup, middleware, and shared error handlers.
+`routes/api.py` registers feature APIRouters under `/api`. Add future librarian
+and management routers there, with authorization dependencies on protected routes.
+Keep SQL in `queries`, database operations in `services`, and HTTP endpoints in
+`routes`. The unfinished `member_route.py` is not registered; current reader
+profile and loan endpoints are supplied by `auth_route.py`.
+
+Librarian book editing and reservation/hold endpoints still need implementation.
+The frontend loads books independently of holds, so search works while the
+reservation service is unavailable. Reservation actions remain disabled until
+the reader's holds can be loaded.
+
+Run isolated backend tests from the repository root:
+
+```powershell
+uv run --project server python -m unittest discover -s server/tests -v
+```

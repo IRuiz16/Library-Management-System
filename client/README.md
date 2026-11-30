@@ -1,6 +1,11 @@
-# Chapter reader frontend
+# Chapter reader and librarian frontend
 
 React/Vite reader portal with login, database-backed account creation, current loans, borrowing history, profile details, and logout. The catalog interface from the recent changes is preserved.
+
+Librarians sign in through the same form using their numeric login ID. Their
+dashboard includes catalog, loan, and member searches. Reader email login,
+registration, and both demo dashboards are supported. Refresh restores either
+role through its session cookie; all API requests use the shared `/api` prefix.
 
 See [Reader authentication walkthrough](../docs/authentication.md) for the complete setup, endpoint contracts, file-by-file explanations, and testing commands.
 
@@ -24,6 +29,13 @@ Vite proxies `/api` to Python on port 8000. Leave `VITE_API_BASE_URL` unset for 
 
 **Explore demo account** still works with fictional data without signing in; demo data does not touch MySQL. Demo state resets on refresh.
 
+For browser regression checks, start Vite and run `node browser-smoke.mjs` from
+`client`. This uses headless Chrome with isolated API fixtures and makes no MySQL
+writes. Set `CHROME_PATH` if Chrome is installed somewhere other than the default
+Windows path. It checks both login flows, reader registration, refresh, search,
+book details, logout, and both demo dashboards. Backend tests separately exercise
+the real service SQL against an isolated SQLite adapter.
+
 The API implements `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/readers/me`, and `GET /api/readers/me/loans`. Private data is selected by the session's reader ID, and duplicate email registration rolls back the account transaction. The existing seed reader credentials remain compatible.
 
 `npm run build` creates `dist`. The backend enforces reader ownership; checkouts, returns, and librarian record editing remain separate workflows.
@@ -34,13 +46,17 @@ Select **Search books** in the reader sidebar. Search all fields or choose title
 
 In demo mode, the catalog is fictional and reservations last for the current signed-in demo session, including navigation between pages. Signing out or refreshing clears them. No demo reservation changes MySQL.
 
-For live mode, implement these additional endpoints under the /api prefix in the Python backend:
+Live mode uses these endpoints under the /api prefix. The catalog is implemented;
+the holds endpoints still need implementation:
 
 - `GET /books`: returns an array of `{ ISBN, title, author, genre, summary, publisher, publication_year, total_copies, available_copies }`. ISBN is a string; both counts are nonnegative integers. Summary is a string (empty if unknown). Count available copies by excluding `REPAIR` copies and copies with an active loan (`return_date IS NULL`); count each physical copy only once. `src/catalog.js` includes the equivalent calculation for reference and tests.
 - `GET /readers/me/holds`: returns the authenticated reader's hold records as `{ hold_id, ISBN, status }`, where active requests have status `WAITING`.
 - `POST /readers/me/holds`: accepts `{ ISBN }` and returns the new `{ hold_id, ISBN, status: "WAITING" }`. Infer the reader from the authenticated session. Atomically recheck availability and duplicate waiting holds on the server; never trust the frontend's copy counts or accept an arbitrary reader ID.
 
-These contracts are prepared in `src/api.js`; the Python endpoints do not exist yet. Failed requests are displayed rather than reported as successful reservations. Requests have a 15-second timeout and the catalog can be reloaded.
+These contracts are prepared in `src/api.js`. Books load independently of holds.
+When holds are unavailable, reservation actions are hidden and the catalog remains
+searchable without a reservation warning. Requests have a 15-second timeout and
+the catalog can be reloaded.
 
 **Schema note:** the current `reserve` table represents actual copy loans and requires a non-null `copy_id`. A waiting reservation for an unavailable title needs its own holds table (or a deliberately revised schema). Do not insert waiting requests as active copy loans: that would conflict with the unique active-copy rule. No SQL changes are made by this frontend update.
 
