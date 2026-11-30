@@ -495,6 +495,7 @@ function LibrarianDashboard({ account, demo, onLogout }) {
               </p>
             </div>
             <span className="reader-tag">LIBRARIAN PORTAL</span>
+            <button className="button secondary print-button" onClick={exportToPDF}>Export PDF ↓</button>
           </div>
 
           {page === 'Overview' && <>
@@ -713,6 +714,10 @@ function LibrarianDashboard({ account, demo, onLogout }) {
       </div>
     </div>
   )
+}
+
+function exportToPDF() {
+  window.print()
 }
 
 // MAIN APP
