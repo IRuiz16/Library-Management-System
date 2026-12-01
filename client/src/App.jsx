@@ -299,6 +299,7 @@ function LibrarianDashboard({ account, demo, onLogout }) {
               </p>
             </div>
             <span className="reader-tag">LIBRARIAN PORTAL</span>
+            <button className="button secondary print-button" onClick={exportToPDF}>Export PDF ↓</button>   
           </div>
 
           {page === 'Overview' && <>
@@ -475,6 +476,9 @@ function LibrarianDashboard({ account, demo, onLogout }) {
   )
 }
 
+function exportToPDF() {
+  window.print()
+}
 
 export default function App() {
   const [session, setSession] = useState(null)
