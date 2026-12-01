@@ -1,153 +1,395 @@
-# Reader login, registration, and logout
+# Library Management System – Authentication and Application Setup
 
-This change connects the existing React reader portal to a FastAPI/MySQL backend. It preserves the catalog UI and loan/history screens from the pulled changes.
+This change connects the existing React library portal to a FastAPI/MySQL backend. It supports reader registration, reader login, librarian login, session management, and logout while preserving the existing catalog, loan/history, and librarian management functionality.
 
 ## Start the application
 
 From the **Library-Management-System project root**:
 
-1. Copy `server/.env.example` to `server/.env` and enter your existing MySQL username, password, and database name. This file is ignored by Git. Do not put the password in React environment variables.
-2. Keep your existing database. **Do not rerun `database/library_management_setup.sql` just to enable login: that script drops and recreates the database.** The API only creates the new `reader_sessions` table if missing. If your database account cannot create tables, run `database/auth_sessions.sql` once in MySQL Workbench with the correct database selected.
-3. Start Python in one terminal:
+### 1. Configure the backend
 
-```powershell
+Copy `server/.env.example` to `server/.env`.
+
+Fill in your existing MySQL username, password, and database name. Also configure your session secret.
+
+Example:
+
+```env
+DB_HOST=localhost
+DB_USER=your_mysql_username
+DB_PASSWORD=your_mysql_password
+DB_NAME=library_management
+
+SESSION_SECRET=your-generated-random-secret
+```
+
+Generate a secure session secret using OpenSSL:
+
+```cmd
+openssl rand -hex 32
+```
+
+If OpenSSL is unavailable in CMD, use:
+
+```cmd
+python -c "import secrets; print(secrets.token_hex(32))"
+```
+
+Copy the generated value into `SESSION_SECRET`.
+
+Important:
+- Keep `server/.env` private.
+- Do not commit it to GitHub.
+- Do not put database passwords or session secrets in React environment variables.
+- Keep the same session secret between server restarts. Changing it can invalidate existing sessions.
+
+### 2. Preserve your existing database
+
+Keep your existing database.
+
+**Do not rerun `database/library_management_setup.sql` just to enable authentication.** That script drops and recreates the database.
+
+The authentication setup creates the required session table if it does not already exist. If your MySQL account cannot create tables, run `database/auth_sessions.sql` once in MySQL Workbench with the correct database selected.
+
+### 3. Start the backend
+
+Open CMD in the project root:
+
+```cmd
 uv sync --project server --group dev
 uv run --project server uvicorn src.main:app --app-dir server --reload
 ```
 
-4. Start React in a second terminal:
+The FastAPI backend runs on port 8000.
 
-```powershell
+### 4. Start the frontend
+
+Open a second CMD window:
+
+```cmd
 cd client
 npm install
 npm run dev
 ```
 
-5. Open the URL Vite prints, normally `http://localhost:5173`. Vite forwards `/api` requests to Python on port 8000. Keep `VITE_API_BASE_URL` unset for this default setup; remove any old override pointing at port 5000. Restart Vite after changing its configuration. `server/pyproject.toml` retains the project's Python 3.14 requirement; uv can install that interpreter when needed.
+Open the URL Vite prints, normally:
+
+```text
+http://localhost:5173
+```
+
+Vite forwards `/api` requests to the Python backend on port 8000.
+
+Keep `VITE_API_BASE_URL` unset for this default setup. Remove any old override pointing to port 5000 and restart Vite after changing its configuration.
+
+The server dependencies and Python version are managed through `server/pyproject.toml` and `server/uv.lock`.
+
+---
 
 ## Backend review order and where the SQL lives
 
-Start with `server/queries/auth_queries.py`. This file contains all ten SQL
-statements used by the authentication workflow, written as readable multiline
-strings. Each statement has a name used in `auth_service.py`:
+Start with `server/queries/auth_queries.py`.
 
-- `INSERT_LOGIN`: add the password hash to `authentication`.
-- `INSERT_READER`: add the reader linked to the generated `login_id`.
-- `FIND_LOGIN`: look up the reader and stored password hash by email.
-- `UPDATE_PASSWORD`: upgrade an older seed password hash after a successful login.
-- `FIND_CURRENT_READER`: use the active session to retrieve that reader's profile.
-- `FIND_READER_LOANS`: join loans, books, and authors for that reader.
-- `INSERT_SESSION`: remember which reader has logged in and when the login expires.
-- `DELETE_SESSION`: end a login, including when logging out.
-- `DELETE_EXPIRED_SESSIONS`: remove expired logins.
-- `CHECK_SESSION_TABLE`: check whether the session table is already installed.
+This file contains the SQL statements used by the reader authentication workflow. Each statement has a name used in `auth_service.py`:
 
-`%s` means "Python supplies this value." For example,
-`cursor.execute(sql.FIND_LOGIN, (email,))` safely supplies the entered email to
-`WHERE readers.email = %s`. Password verification happens in Python against the
-stored hash. The query does not compare a plaintext password with a database field.
+- `INSERT_LOGIN`: Adds a password hash to `authentication`.
+- `INSERT_READER`: Adds the reader linked to the generated `login_id`.
+- `FIND_LOGIN`: Looks up a reader and stored password hash by email.
+- `UPDATE_PASSWORD`: Upgrades an older seed password hash after a successful login.
+- `FIND_CURRENT_READER`: Retrieves the reader profile using the active session.
+- `FIND_READER_LOANS`: Joins loans, books, and authors for that reader.
+- `INSERT_SESSION`: Records which reader has logged in and when the session expires.
+- `DELETE_SESSION`: Ends a login, including during logout.
+- `DELETE_EXPIRED_SESSIONS`: Removes expired logins.
+- `CHECK_SESSION_TABLE`: Checks whether the session table is installed.
+
+`%s` means Python supplies the value safely. For example:
+
+```python
+cursor.execute(sql.FIND_LOGIN, (email,))
+```
+
+The entered email is supplied as a parameter rather than inserted directly into the SQL statement.
 
 Review the backend in this order:
 
-1. `server/queries/auth_queries.py`: what SQL runs.
-2. `server/services/auth_service.py`: when it runs. The account operations are at
-   the top in order: register, log in, retrieve reader/loans, log out. Connection,
-   session, and setup helpers are below those operations.
-3. `server/services/password_service.py`: `hash_password()` creates the stored
-   hash; `verify_password()` checks an entered password with the same calculation.
-4. `server/routes/auth_route.py`: API endpoints, input checks, and browser cookies.
-5. `server/config/db.py`: how Python connects to MySQL.
-6. `server/src/main.py`: application startup and route registration.
-7. `server/tests/test_auth.py`: checks of the complete flow.
+1. `server/queries/auth_queries.py`: What SQL runs.
+2. `server/services/auth_service.py`: When the SQL runs and how authentication transactions work.
+3. `server/services/password_service.py`: How passwords are hashed and verified.
+4. `server/routes/auth_route.py`: Reader authentication endpoints and browser cookies.
+5. `server/config/db.py`: How Python connects to MySQL and loads environment variables.
+6. `server/src/main.py`: Application startup, middleware, and route registration.
+7. `server/tests/test_auth.py`: Authentication and session regression tests.
 
-Registration is one transaction: insert a login, obtain its generated ID, insert
-the linked reader, then commit. MySQL assigns unique IDs automatically and rejects
-duplicate emails. A failed signup rolls back both inserts. Login finds the email,
-checks the password, and records that reader's ID in a session. Profile and loan
-requests use that session. Logout deletes the session and clears the cookie.
+### Reader registration and login
 
-The short compatibility check for the original SHA-256 seed hashes is retained so
-existing accounts continue to work. New passwords use one salted scrypt format;
-older seed hashes are upgraded on successful login without changing the password.
-There is no password reset or database reset as part of this simplification.
+Registration is performed as one transaction:
 
-For database definitions and initial data, review
-`database/library_management_setup.sql`. For the added session table, review
-`database/auth_sessions.sql`. Those SQL files define the tables; the query file
-contains the statements the running application executes. The query file is Python
-containing SQL strings: it is imported by the backend, not run as a SQL setup script.
+1. Insert a new login into `authentication`.
+2. Obtain the generated `login_id`.
+3. Insert the linked reader into `readers`.
+4. Create the reader's session.
+5. Commit the transaction.
+
+If registration fails, the transaction rolls back.
+
+Readers register through the public registration form. New accounts are reader accounts; public registration cannot assign a librarian role or an arbitrary reader ID.
+
+Reader login uses an email address and password. The backend verifies the password and creates a session.
+
+### Librarian login
+
+Librarians use the librarian login workflow.
+
+They can log in using either:
+- Their numeric librarian Login ID.
+- Their registered email address.
+
+The backend checks the supplied credentials against the staff and authentication records.
+
+The librarian session stores the authenticated librarian's login ID, staff ID, and name. Librarian-only endpoints check the session before returning protected information.
+
+Reader and librarian authentication are separate workflows. A reader cannot gain librarian access simply by registering an account.
+
+### Password storage
+
+New passwords use the salted scrypt format provided by `password_service.py`.
+
+The existing seed accounts use SHA-256 hashes. A compatibility check allows those accounts to log in, and their password hashes are upgraded to scrypt after a successful login.
+
+For example, if the original seed records are already in your database:
+
+```text
+Email: reader01@example.com
+Password: LibraryDemo2026!
+```
+
+This compatibility does not accept plaintext passwords or create missing seed accounts.
+
+There is no password reset or database reset as part of this authentication change.
+
+---
 
 ## Frontend and application reference
 
+The frontend is organized into smaller files so that authentication, pages, and reusable components are easier to maintain.
+
 ### 1. `client/src/App.jsx`
 
-`Login` now has **Create an account** and **Back to sign in** controls. Registration collects name, email, password/confirmation, and optional phone/address. It checks password confirmation before submitting. Errors appear beside the form, including duplicate email and invalid login messages. Successful login or registration opens the existing reader dashboard with data returned by Python. The profile displays that reader's name, email, phone, address, and reader ID. New readers naturally have an empty bookshelf/history.
+`App.jsx` manages the overall application session and determines which screen to display.
 
-`App` checks the existing cookie session on refresh. It keeps the account in React state, without saving passwords or session tokens in local storage. A rejected session clears the signed-in screen. The visible **Log out** button calls Python to revoke the session and then clears state, returning to the login screen. If logout cannot reach Python, the dashboard stays open and displays an error so a failed logout is not reported as successful.
+It:
+- Checks whether a librarian or reader session already exists when the application loads.
+- Displays the login page when nobody is signed in.
+- Opens the librarian dashboard for authenticated librarians.
+- Opens the reader dashboard for authenticated readers.
+- Handles logout and session expiration.
+- Keeps the current account in React state rather than saving passwords or session tokens in local storage.
 
-### 2. `client/src/api.js`
+### 2. `client/src/pages/`
 
-`signIn` and `registerAccount` send JSON to Python, then call `getAccount` to retrieve the profile and loans. `signOut` calls logout. Requests include the browser-managed cookie. Error responses include HTTP status so the startup check can distinguish “not signed in” from a service outage. Existing catalog/hold functions are preserved.
+Contains the main application screens.
 
-### 3. `server/src/main.py`
+- `Login.jsx`: Reader login, reader registration, and librarian login.
+- `ReaderDashboard.jsx`: Reader profile, catalog access, and loan/history screens.
+- `LibrarianDashboard.jsx`: Librarian dashboard, reports, catalog management, and staff management.
 
-Creates the actual FastAPI application, registers authentication routes under `/api`, and initializes the sessions table on startup. It sets allowed development origins, blocks foreign browser origins for mutations, disables caching of private responses, and returns safe validation/database errors. `GET /api/health` checks the database connection. Python API documentation is available at `http://127.0.0.1:8000/docs` when running.
+### 3. `client/src/components/`
 
-The teammate book/member modules are unfinished and are not imported by this entry point. Their existing code remains intact. The new reader/loan endpoints are functional; catalog/hold endpoints still need to be implemented by the responsible workflow owner. No fake catalog data is returned for live readers.
+Contains reusable interface components.
 
-### 4. `server/routes/auth_route.py`
+Examples:
+- `Brand.jsx`: Application branding and logo components.
+- `DashboardHeader.jsx`: Shared dashboard header.
+- `Status.jsx`: Status display components.
+- `BookCover.jsx`: Book cover display.
+- `LogoutButton.jsx`: Logout control.
+- `SearchBooks.jsx`: Book search interface.
 
-Validates incoming fields with Pydantic and defines five endpoints:
+The `components/librarian/` folder contains components specifically used by librarian functionality, such as:
 
-- `POST /api/auth/register`: creates a reader and signs them in; 201 on success, 409 on duplicate email, 422 on invalid fields.
-- `POST /api/auth/login`: checks credentials and creates a session; 204 on success, 401 if rejected.
-- `GET /api/readers/me`: returns the profile for the session's reader.
-- `GET /api/readers/me/loans`: returns only that reader's current and past loans.
-- `POST /api/auth/logout`: deletes the server-side session and expires the cookie; 204 on success.
+- `LibrarianCatalog.jsx`
+- `StaffManagement.jsx`
+- `CopyInventory.jsx`
+- `BookForm.jsx`
+- `InventoryDialog.jsx`
 
-The API never accepts a reader ID from the browser to choose whose private information to display. The session identifies the reader. Registration cannot assign a staff role or an arbitrary reader ID.
+### 4. `client/src/api.js`
 
-### 5. `server/services/auth_service.py`
+Contains the frontend API functions used to communicate with FastAPI.
 
-Calls the SQL statements in `server/queries/auth_queries.py` and manages transactions. Registration inserts an `authentication` row, uses its generated `login_id` when inserting the `readers` row, and creates the session in the same transaction. A duplicate email rolls back all of those inserts. The session stores a hash of a random token, reader ID, and an 8-hour expiry. The raw token is only in an HTTP-only cookie; logout deletes its hash from MySQL. Signing into another account in the same browser rotates the previous session.
+Examples include:
+- `signIn`: Reader login.
+- `registerAccount`: Reader registration.
+- `signInLibrarian`: Librarian login.
+- `signOut`: Logout.
+- `getAccount`: Retrieve the current reader.
+- `getLibrarianDashboard`: Retrieve librarian dashboard data.
+- `getAllStaff`: Retrieve staff members.
+- `createStaff`: Create a librarian account.
+- Catalog, copy inventory, loan, and search functions.
 
-Profile lookup joins `reader_sessions` to `readers`. Loan lookup joins `reserve`, `books`, and `authors`, filtered by the session's `reader_id`. Active/returned loans retain the existing null/non-null `return_date` meaning.
+Requests include the browser-managed session cookie.
 
-### 6. `server/services/password_service.py`
+Error responses include HTTP status codes so the frontend can distinguish invalid credentials from a backend service outage.
 
-New passwords use scrypt with a unique random salt. Passwords are never stored as plaintext. The seed SQL already uses `SHA2('LibraryDemo2026!', 256)`; those existing reader accounts can still log in, and their hashes are replaced with scrypt after a successful login. For example, **if those seed records are already in your database**, use `reader01@example.com` with `LibraryDemo2026!`. This compatibility does not accept plaintext or create missing seed readers.
+### 5. `client/src/data.js`
 
-### Other changed files
+Contains frontend helper functions and demo data.
 
-- `server/config/db.py`: reads `server/.env` from a stable path and adds a connection timeout/default database name.
-- `database/auth_sessions.sql`: additive session-table migration. It never drops or resets existing data.
-- `server/.env.example`: database and cookie configuration template.
-- `server/pyproject.toml` and `server/uv.lock`: server dependencies and reproducible versions.
-- `client/vite.config.js`: development proxy from `/api` to Python.
-- `client/.env.example`: explains the default proxy and optional API override.
-- `client/src/App.css`: small additions for registration, loading state, and the text logout button.
-- `client/README.md` and root `README.md`: updated setup information and links to this guide, preserving the existing catalog documentation.
-- `.gitignore`: excludes local environment files so credentials do not get committed.
-- `server/tests/test_auth.py`: account/session regression tests.
-- `docs/authentication.md`: this walkthrough.
+Examples include date formatting, loan calculations, and demo account information.
+
+Demo accounts are separate from live database accounts.
+
+### 6. `server/src/main.py`
+
+Creates the FastAPI application and registers the backend routes.
+
+It also:
+- Configures CORS and allowed development origins.
+- Initializes required session infrastructure.
+- Configures session handling using `SESSION_SECRET`.
+- Disables caching of private responses.
+- Provides safe validation and database errors.
+- Exposes `GET /api/health` to check the database connection.
+
+Python API documentation is available at:
+
+```text
+http://127.0.0.1:8000/docs
+```
+
+### 7. `server/routes/auth_route.py`
+
+Defines the reader authentication endpoints:
+
+- `POST /api/auth/register`: Creates a reader and signs them in.
+- `POST /api/auth/login`: Checks reader credentials and creates a session.
+- `GET /api/readers/me`: Returns the current reader profile.
+- `GET /api/readers/me/loans`: Returns the current reader's loans.
+- `POST /api/auth/logout`: Ends the reader session.
+
+The librarian authentication endpoints are defined separately in:
+
+`server/routes/librarian_route.py`
+
+They include librarian login, dashboard access, staff listing, and staff creation.
+
+Protected librarian endpoints verify that the request has an authenticated librarian session.
+
+### 8. Staff management
+
+Staff management is available through the librarian dashboard.
+
+Librarians can:
+- View existing staff members.
+- Create new librarian accounts.
+
+New staff accounts are created through the backend and linked to authentication records.
+
+Public reader registration does not create staff accounts. Staff creation is restricted to authenticated librarians.
+
+---
+
+## Other important files
+
+- `server/config/db.py`: MySQL connection configuration and environment loading.
+- `server/.env.example`: Backend environment variable template.
+- `database/auth_sessions.sql`: Additive session-table migration.
+- `database/library_management_setup.sql`: Original database schema and seed data. This script drops and recreates the database.
+- `server/pyproject.toml`: Backend dependencies and Python version.
+- `server/uv.lock`: Locked backend dependency versions.
+- `client/vite.config.js`: Development proxy from `/api` to Python.
+- `client/.env.example`: Frontend API configuration reference.
+- `client/src/App.css`: Main application styling.
+- `.gitignore`: Excludes local environment files and other generated files.
+- `server/tests/test_auth.py`: Reader authentication and session regression tests.
+
+---
 
 ## Verify your flow
 
-Create an account with a unique email, then open **My profile** and confirm your own information. Log out, sign in with the same account, and refresh; the profile should remain yours. Log out again and refresh; the login screen should remain. Try a wrong password and duplicate email and confirm clear errors. Create a second reader and confirm the first reader's profile and loans are not shown.
+### Reader testing
 
-To inspect saved records in MySQL without displaying password hashes or tokens:
+1. Open the application.
+2. Create a reader account using a unique email.
+3. Confirm that registration opens the reader dashboard.
+4. Open My Profile and verify the reader's information.
+5. Log out.
+6. Log in again using the same email and password.
+7. Refresh the page and confirm the session remains active.
+8. Try an incorrect password and confirm that login is rejected.
+9. Try registering with an existing email and confirm that a duplicate-email error appears.
+
+### Librarian testing
+
+1. Open the application.
+2. Log in using an existing librarian Login ID and password.
+3. Log out.
+4. Log in using the same librarian's email address and password.
+5. Confirm that both methods open the librarian dashboard.
+6. Open Staff Management and verify that existing staff members appear.
+7. Create a new librarian account.
+8. Log out and verify that the new account can log in.
+
+### Session testing
+
+- Refresh the application while signed in and confirm the correct dashboard appears.
+- Log out and refresh; the login screen should remain.
+- Confirm that a reader cannot access librarian-only endpoints.
+- Confirm that a librarian cannot access another user's private reader information by changing an ID in a request.
+
+### Inspect reader records in MySQL
+
+To inspect reader information without displaying password hashes or session tokens:
 
 ```sql
-SELECT reader_id, login_id, name, email, phone_no, address FROM readers ORDER BY reader_id DESC;
+SELECT
+    reader_id,
+    login_id,
+    name,
+    email,
+    phone_no,
+    address
+FROM readers
+ORDER BY reader_id DESC;
 ```
 
-Automated checks:
+### Inspect staff records in MySQL
 
-```powershell
+```sql
+SELECT
+    staff_id,
+    login_id,
+    name,
+    email
+FROM staff
+ORDER BY staff_id DESC;
+```
+
+---
+
+## Automated checks
+
+From the project root:
+
+```cmd
 uv run --project server python -m unittest discover -s server/tests -v
+```
+
+Then run the frontend checks:
+
+```cmd
 cd client
 node --test catalog.test.js
 npm run build
 ```
 
-The account tests exercise the real HTTP endpoints and SQL transaction flow against an isolated SQLite adapter, including rollback, ownership, session expiry/revocation, hash upgrades, invalid input, and foreign-origin rejection. They never connect to or modify your library database. Real MySQL verification requires your local `server/.env` settings. For HTTPS deployment set `COOKIE_SECURE=true` and configure `FRONTEND_ORIGINS` to the frontend's exact origin; deploy frontend and `/api` on the same site so the session cookie works consistently.
+The authentication tests exercise the HTTP endpoints and SQL transaction flow against an isolated SQLite adapter. They do not connect to or modify your library database.
+
+Real MySQL verification requires your local `server/.env` settings.
+
+For HTTPS deployment:
+- Set `COOKIE_SECURE=true`.
+- Configure `FRONTEND_ORIGINS` to the frontend's exact origin.
+- Deploy the frontend and `/api` on the same site so the session cookie works consistently.
