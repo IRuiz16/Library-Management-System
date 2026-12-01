@@ -213,6 +213,36 @@ try {
     await send('Emulation.clearDeviceMetricsOverride')
   }
   async function reload() { await send('Page.reload'); await delay(150) }
+  async function verifyPDFExport(page) {
+    await evaluate('window.__pdfPrintCalls = 0; window.print = () => { window.__pdfPrintCalls++ }')
+    await click('Export PDF')
+    assert.equal(await evaluate('window.__pdfPrintCalls'), 1, `${page} export opens the print dialog`)
+    try {
+      await send('Emulation.setEmulatedMedia', { media: 'print' })
+      assert.equal(await evaluate(`(() => {
+        const portal = document.querySelector('.librarian-dashboard');
+        return Boolean(portal) && [...portal.querySelectorAll('.sidebar, .topbar, button, .dashboard-footer, .demo-banner')].every(element => getComputedStyle(element).display === 'none') && getComputedStyle(portal.querySelector('.dashboard-main')).display !== 'none' && [...portal.querySelectorAll('.table-scroll')].every(element => getComputedStyle(element).overflow === 'visible');
+      })()`), true, `${page} print layout hides controls and shows report content`)
+      const pdf = await send('Page.printToPDF', { printBackground: true })
+      const bytes = Buffer.from(pdf.data, 'base64')
+      assert.equal(bytes.subarray(0, 5).toString(), '%PDF-')
+      assert.ok(bytes.length > 1000, `${page} exports a populated PDF`)
+    } finally {
+      await send('Emulation.setEmulatedMedia', { media: '' })
+    }
+    assert.equal(await evaluate("getComputedStyle(document.querySelector('.print-button')).display !== 'none'"), true)
+    try {
+      await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: false })
+      assert.equal(await evaluate(`(() => {
+        const button = document.querySelector('.print-button');
+        const rect = button.getBoundingClientRect();
+        return rect.width > 0 && rect.left >= 0 && rect.right <= innerWidth;
+      })()`), true, `${page} export button fits on mobile`)
+    } finally {
+      await send('Emulation.clearDeviceMetricsOverride')
+    }
+    console.log(`PASS ${page} PDF export and print layout`)
+  }
   await send('Page.navigate', { url: 'http://127.0.0.1:5173' })
   await wait("Boolean(document.getElementById('email')) && !document.getElementById('email').disabled")
   await click('Create an account')
@@ -222,6 +252,7 @@ try {
   await fill('confirm-password', 'LibraryTest123!')
   await click('Create account')
   await wait(text('Hello, Browser.'))
+  assert.equal(await evaluate("Boolean(document.querySelector('.print-button'))"), false, 'Reader dashboard is unchanged')
   await reload()
   await wait(text('Hello, Browser.'))
   await click('Search books')
@@ -265,6 +296,7 @@ try {
   await wait(text('LIBRARIAN DESK'))
   await reload()
   await wait(text('LIBRARIAN DESK'))
+  await verifyPDFExport('Overview')
   await click('Catalog')
   await wait(text('6 titles found'))
   await evaluate(`(() => {
@@ -273,6 +305,7 @@ try {
     input.dispatchEvent(new Event('input', { bubbles: true }));
   })()`)
   await wait(text('1 title found'))
+  await verifyPDFExport('Filtered catalog')
   await fill('librarian-catalog-search', '')
   await wait(text('6 titles found'))
   await click('Add book')
@@ -323,8 +356,10 @@ try {
   console.log('PASS title creation/edit/deletion, copy creation/repair/removal, and blocked deletion feedback')
   await click('Active Loans')
   await wait(text('4 loans found'))
+  await verifyPDFExport('Loans')
   await click('Members')
   await wait(text('5 members found'))
+  await verifyPDFExport('Members')
   await logout()
   console.log('PASS librarian invalid login, login, refresh restoration, catalog search, loans, members, logout')
 

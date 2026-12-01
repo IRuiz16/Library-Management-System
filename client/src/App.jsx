@@ -11,6 +11,10 @@ function Mark() {
 }
 function Brand() { return <div className="brand"><Mark /><span>Chapter<span className="brand-sub">LIBRARY MANAGEMENT</span></span></div> }
 
+function exportToPDF() {
+  window.print()
+}
+
 function DashboardHeader({ title, page, onLogout, logoutBusy }) {
   return <header className="topbar">
     <span>{title} <span className="breadcrumb">/ {page}</span></span>
@@ -224,7 +228,7 @@ function LibrarianDashboard({ account, demo, onLogout }) {
   }
 
   return (
-    <div className="app-shell">
+    <div className="app-shell librarian-dashboard">
       <aside className="sidebar">
         <Brand />
         <p className="nav-label">LIBRARIAN DESK</p>
@@ -299,6 +303,7 @@ function LibrarianDashboard({ account, demo, onLogout }) {
               </p>
             </div>
             <span className="reader-tag">LIBRARIAN PORTAL</span>
+            <button type="button" className="button secondary print-button" onClick={exportToPDF}>Export PDF ↓</button>
           </div>
 
           {page === 'Overview' && <>
