@@ -33,7 +33,22 @@ Keep SQL in `queries`, database operations in `services`, and HTTP endpoints in
 `routes`. The unfinished `member_route.py` is not registered; current reader
 profile and loan endpoints are supplied by `auth_route.py`.
 
-Librarian book editing and reservation/hold endpoints still need implementation.
+Librarians can create, update, and delete unreferenced titles through
+`POST /api/librarian/books`, `PATCH /api/librarian/books/{isbn}`, and
+`DELETE /api/librarian/books/{isbn}`. Shared book details are available through
+`GET /api/books/{isbn}`. The protected `/api/librarian/books/options` endpoint
+lists existing authors and publishers for the librarian forms.
+
+Physical inventory uses `GET`/`POST /api/librarian/books/{isbn}/copies` and
+`PATCH`/`DELETE /api/librarian/books/{isbn}/copies/{copy_id}`. Copy routes,
+controllers, services, and SQL are kept in the corresponding `book_copy` files.
+Creating a title also creates one `GOOD` physical copy in the same transaction,
+so the book is immediately available. The optional `shelf_location` creation field
+defaults to `New arrivals`. Additional copies can be added separately. `REPAIR` copies and copies
+with active loans are excluded from availability. Copies with borrowing history
+cannot be deleted; titles referenced by copies, loans, or reports are retained.
+
+Reservation/hold endpoints still need implementation.
 The frontend loads books independently of holds, so search works while the
 reservation service is unavailable. Reservation actions remain disabled until
 the reader's holds can be loaded.

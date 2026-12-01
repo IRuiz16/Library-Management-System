@@ -1,13 +1,25 @@
 import { useEffect, useState } from 'react'
-import { getAccount, getLibrarianDashboard, registerAccount, signIn, signInLibrarian, signOut, searchLibrarianCatalog, searchLibrarianLoans, searchLibrarianMembers } from './api'
+import { getAccount, getLibrarianDashboard, registerAccount, signIn, signInLibrarian, signOut, searchLibrarianLoans, searchLibrarianMembers } from './api'
 import { createDemoAccount, createLibrarianDemoAccount, daysUntil, formatDate } from './data'
 import './App.css'
 import SearchBooks from './SearchBooks'
+import LogoutButton from './LogoutButton'
+import LibrarianCatalog from './LibrarianCatalog'
 
 function Mark() {
   return <span className="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M3 4c4-1 6 0 9 2 3-2 5-3 9-2v15c-4-1-6 0-9 2-3-2-5-3-9-2V4ZM12 6v15" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" /></svg></span>
 }
 function Brand() { return <div className="brand"><Mark /><span>Chapter<span className="brand-sub">LIBRARY MANAGEMENT</span></span></div> }
+
+function DashboardHeader({ title, page, onLogout, logoutBusy }) {
+  return <header className="topbar">
+    <span>{title} <span className="breadcrumb">/ {page}</span></span>
+    <div className="topbar-actions">
+      <span className="today">{new Date().toLocaleDateString(undefined, { weekday: 'short', month: 'long', day: 'numeric' })}</span>
+      <LogoutButton onLogout={onLogout} busy={logoutBusy} />
+    </div>
+  </header>
+}
 
 function Login({ onLogin, initialError = '' }) {
   const [registering, setRegistering] = useState(false)
@@ -99,8 +111,8 @@ function Dashboard({ account, demo, onLogout }) {
     try { if (!demo) await signOut(); onLogout() }
     catch { setError('Unable to sign out. Please try again.'); setLogoutBusy(false) }
   }
-  return <div className="app-shell"><aside className="sidebar"><Brand /><p className="nav-label">MY LIBRARY</p><nav aria-label="Main navigation">{['Overview', 'Search books', 'Loans', 'My profile'].map((item, index) => <button key={item} className={page === item ? 'nav-item selected' : 'nav-item'} onClick={() => setPage(item)} aria-current={page === item ? 'page' : undefined}><span className="nav-symbol" aria-hidden="true">{['▦', '⌕', '◷', '♙'][index]}</span>{item}{page === item && <span className="nav-dot" />}</button>)}</nav><div className="sidebar-note"><span className="eyebrow">A FRIENDLY REMINDER</span><h3>Enjoy every chapter.</h3><p>Books are borrowed for 14 days. Return your copies to the library to keep the stories moving.</p></div><div className="sidebar-account"><span className="avatar">{reader.name[0]}</span><div><strong>{reader.name}</strong><small>Reader #{reader.reader_id}</small></div><button className="signout" onClick={logout} disabled={logoutBusy} aria-label="Log out">{logoutBusy ? 'Logging out…' : 'Log out'}</button></div></aside>
-    <div className="workspace"><header className="topbar"><span>My library <span className="breadcrumb">/ {page}</span></span><span className="today">{new Date().toLocaleDateString(undefined, { weekday: 'short', month: 'long', day: 'numeric' })}</span></header>
+  return <div className="app-shell"><aside className="sidebar"><Brand /><p className="nav-label">MY LIBRARY</p><nav aria-label="Main navigation">{['Overview', 'Search books', 'Loans', 'My profile'].map((item, index) => <button key={item} className={page === item ? 'nav-item selected' : 'nav-item'} onClick={() => setPage(item)} aria-current={page === item ? 'page' : undefined}><span className="nav-symbol" aria-hidden="true">{['▦', '⌕', '◷', '♙'][index]}</span>{item}{page === item && <span className="nav-dot" />}</button>)}</nav><div className="sidebar-note"><span className="eyebrow">A FRIENDLY REMINDER</span><h3>Enjoy every chapter.</h3><p>Books are borrowed for 14 days. Return your copies to the library to keep the stories moving.</p></div><div className="sidebar-account"><span className="avatar">{reader.name[0]}</span><div><strong>{reader.name}</strong><small>Reader #{reader.reader_id}</small></div><LogoutButton onLogout={logout} busy={logoutBusy} /></div></aside>
+    <div className="workspace"><DashboardHeader title="My library" page={page} onLogout={logout} logoutBusy={logoutBusy} />
       <main className="dashboard-main" id="main-content">{demo && <div className="demo-banner"><span><strong>Demo account</strong> · You’re viewing fictional library records.</span><button onClick={logout}>Exit demo <span aria-hidden="true">↗</span></button></div>}{error && <p role="alert" className="error-message">{error}</p>}
       <div className="page-heading"><div><span className="eyebrow">YOUR READING SPACE</span><h1>{page === 'Overview' ? `Hello, ${reader.name.split(' ')[0]}.` : page === 'Search books' ? 'Your next great read.' : page === 'Loans' ? 'Your loans.' : 'Your library profile.'}</h1><p className="muted">{page === 'Overview' ? 'A new day, another chapter. Here’s your library at a glance.' : page === 'Search books' ? 'Search the collection, check availability, and reserve your next read.' : page === 'Loans' ? showHistory ? 'Current and past checkouts, all in one place.' : 'Your current checkouts and due dates. Show history to include returned books.' : 'The details associated with your reader account.'}</p></div><span className="reader-tag">READER PORTAL</span></div>
       {page === 'Overview' && <>
@@ -130,6 +142,7 @@ function Dashboard({ account, demo, onLogout }) {
 }
 
 function LibrarianDashboard({ account, demo, onLogout }) {
+  const [library, setLibrary] = useState(account)
   const [page, setPage] = useState('Overview')
   const [query, setQuery] = useState('')
   const [logoutBusy, setLogoutBusy] = useState(false)
@@ -140,14 +153,14 @@ function LibrarianDashboard({ account, demo, onLogout }) {
     readers: account.readers || []
   })
 
-  const { librarian, stats = {}, catalog = [], loans = [], readers = [] } = account
+  const { librarian, stats = {}, catalog = [], loans = [], readers = [] } = library
 
   const activeLoans = loans.filter(loan => !loan.return_date)
   const overdueLoans = activeLoans.filter(loan => daysUntil(loan.due_date) < 0)
 
   // Search using SQL through the backend
   useEffect(() => {
-    if (page === 'Overview' || demo) return
+    if (page === 'Overview' || page === 'Catalog' || demo) return
 
     const controller = new AbortController()
 
@@ -155,10 +168,7 @@ function LibrarianDashboard({ account, demo, onLogout }) {
       try {
         let results
 
-        if (page === 'Catalog') {
-          results = await searchLibrarianCatalog(query, controller.signal)
-          if (!controller.signal.aborted) setSearchResults(previous => ({ ...previous, catalog: results }))
-        } else if (page === 'Active Loans') {
+        if (page === 'Active Loans') {
           results = await searchLibrarianLoans(query, controller.signal)
           if (!controller.signal.aborted) setSearchResults(previous => ({ ...previous, loans: results }))
         } else if (page === 'Members') {
@@ -181,7 +191,6 @@ function LibrarianDashboard({ account, demo, onLogout }) {
   }, [page, query, demo, catalog, loans, readers])
 
   const value = query.toLowerCase()
-  const filteredCatalog = demo ? catalog.filter(book => `${book.title} ${book.author} ${book.ISBN} ${book.genre}`.toLowerCase().includes(value)) : searchResults.catalog
   const filteredLoans = demo ? loans.filter(loan => `${loan.title} ${loan.author} ${loan.readerName} ${loan.ISBN}`.toLowerCase().includes(value)) : searchResults.loans
   const filteredReaders = demo ? readers.filter(reader => `${reader.name} ${reader.email} ${reader.reader_id}`.toLowerCase().includes(value)) : searchResults.readers
 
@@ -195,6 +204,16 @@ function LibrarianDashboard({ account, demo, onLogout }) {
     } catch {
       setError('Unable to sign out. Please try again.')
       setLogoutBusy(false)
+    }
+  }
+
+  async function refreshLibrary() {
+    if (demo) return
+    try {
+      const updated = await getLibrarianDashboard(AbortSignal.timeout(15000))
+      setLibrary(updated)
+    } catch {
+      setError('Your changes were saved, but dashboard totals could not be refreshed. Reload the page to update them.')
     }
   }
 
@@ -238,28 +257,12 @@ function LibrarianDashboard({ account, demo, onLogout }) {
             <strong>{librarian.name}</strong>
             <small>{librarian.role}</small>
           </div>
-          <button
-            className="signout"
-            onClick={logout}
-            disabled={logoutBusy}
-            aria-label="Sign out"
-          >
-            {logoutBusy ? '…' : '↪'}
-          </button>
+          <LogoutButton onLogout={logout} busy={logoutBusy} />
         </div>
       </aside>
 
       <div className="workspace">
-        <header className="topbar">
-          <span>Librarian portal <span className="breadcrumb">/ {page}</span></span>
-          <span className="today">
-            {new Date().toLocaleDateString(undefined, {
-              weekday: 'short',
-              month: 'long',
-              day: 'numeric'
-            })}
-          </span>
-        </header>
+        <DashboardHeader title="Librarian portal" page={page} onLogout={logout} logoutBusy={logoutBusy} />
 
         <main className="dashboard-main" id="main-content">
           {demo && (
@@ -366,51 +369,7 @@ function LibrarianDashboard({ account, demo, onLogout }) {
             </div>
           </>}
 
-          {page === 'Catalog' && (
-            <section className="history-panel">
-              <div className="history-tools">
-                <label className="search-label" style={{ width: '100%' }}>
-                  Search catalog
-                  <input
-                    type="search"
-                    placeholder="Title, author, ISBN, or genre"
-                    value={query}
-                    onChange={e => setQuery(e.target.value)}
-                  />
-                </label>
-              </div>
-
-              <p className="result-count" aria-live="polite">
-                {filteredCatalog.length} {filteredCatalog.length === 1 ? 'title' : 'titles'} found
-              </p>
-
-              <div className="table-scroll">
-                <table>
-                  <caption className="sr-only">Library catalog inventory</caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">Title & Author</th>
-                      <th scope="col">ISBN</th>
-                      <th scope="col">Genre</th>
-                      <th scope="col">Copies Available</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredCatalog.map(book => (
-                      <tr key={book.ISBN}>
-                        <td><strong>{book.title}</strong><small>{book.author}</small></td>
-                        <td>{book.ISBN}</td>
-                        <td>{book.genre}</td>
-                        <td>{book.copiesAvailable} / {book.copiesTotal} available</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              {!filteredCatalog.length && <p className="empty-state">No books match your search.</p>}
-            </section>
-          )}
+          {page === 'Catalog' && <LibrarianCatalog demo={demo} initialBooks={catalog} query={query} onQueryChange={setQuery} onChanged={refreshLibrary} />}
 
           {page === 'Active Loans' && (
             <section className="history-panel">

@@ -10,7 +10,8 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from fastapi.testclient import TestClient
-from test_auth import Connection, test_database
+from mysql.connector import IntegrityError, OperationalError
+from test_auth import Connection, Cursor, test_database
 from src.main import app
 
 
@@ -40,7 +41,8 @@ class LibrarianTests(unittest.TestCase):
                 CREATE TABLE book_copies (copy_id INTEGER PRIMARY KEY, ISBN TEXT, shelf_location TEXT, copy_condition TEXT);
                 CREATE TABLE reserve (reserve_id INTEGER PRIMARY KEY, reader_id INTEGER, ISBN TEXT,
                     copy_id INTEGER, staff_id INTEGER, reserve_date TEXT, due_date TEXT, return_date TEXT);
-                CREATE TABLE reports (report_no INTEGER PRIMARY KEY, staff_id INTEGER);
+                CREATE TABLE reports (report_no INTEGER PRIMARY KEY, staff_id INTEGER, ISBN TEXT);
+                CREATE TABLE wrote (auth_id INTEGER, ISBN TEXT REFERENCES books(ISBN) ON DELETE CASCADE);
                 CREATE VIEW book_availability AS
                     SELECT c.ISBN, COUNT(*) AS total_copies,
                         SUM(CASE WHEN c.copy_condition <> 'REPAIR' AND NOT EXISTS (
@@ -63,7 +65,7 @@ class LibrarianTests(unittest.TestCase):
             ''')
             db.execute('INSERT INTO authentication VALUES (100, ?)', (hashlib.sha256(b'LibrarianTest123!').hexdigest(),))
             db.execute("INSERT INTO staff VALUES (1, 100, 'Test Librarian')")
-        for target in ('services.auth_service.connect_db', 'services.librarian_service.connect_db'):
+        for target in ('config.db.connect_db', 'services.librarian_service.connect_db'):
             db_patch = patch(target, lambda: LibraryConnection(self.path))
             db_patch.start()
             self.addCleanup(db_patch.stop)
@@ -143,3 +145,174 @@ class LibrarianTests(unittest.TestCase):
         self.assertEqual(self.client.get('/api/librarian/search/catalog').status_code, 401)
         self.client.cookies.set('librarian_session', 'forged')
         self.assertEqual(self.client.get('/api/librarian/dashboard').status_code, 401)
+
+    def test_book_management_routes_require_librarian_and_delegate(self):
+        book = {'ISBN': '9780141439518', 'title': 'Pride and Prejudice', 'auth_id': 1,
+                'genre': 'Classic fiction', 'summary': None, 'publisher_id': 1, 'publication_year': 2003}
+        operations = (
+            ('POST', '/api/librarian/books', 'add_books', {'json': book}, book),
+            ('PATCH', '/api/librarian/books/9780141439518', 'alter_book', {'json': {'title': 'Updated title'}}, '9780141439518'),
+            ('DELETE', '/api/librarian/books/9780141439518', 'delete_book', {}, '9780141439518'),
+        )
+        for method, path, operation, options, argument in operations:
+            with self.subTest(method=method):
+                with patch('controllers.book_controller.' + operation, return_value={'ok': True}) as handler:
+                    response = self.client.request(method, path, **options)
+                    self.assertEqual(response.status_code, 401, response.text)
+                    handler.assert_not_called()
+        self.login()
+        for method, path, operation, options, argument in operations:
+            with self.subTest(method=method):
+                with patch('controllers.book_controller.' + operation, return_value={'ok': True}) as handler:
+                    response = self.client.request(method, path, **options)
+                    self.assertEqual(response.status_code, {'POST': 201, 'PATCH': 200, 'DELETE': 204}[method], response.text)
+                    handler.assert_called_once()
+                    if method == 'POST':
+                        self.assertEqual(handler.call_args.args[0].model_dump(), {**book, 'shelf_location': 'New arrivals'})
+                    elif method == 'PATCH':
+                        self.assertEqual(handler.call_args.args[0], argument)
+                        self.assertEqual(handler.call_args.args[1].model_dump(exclude_unset=True), options['json'])
+                    else:
+                        handler.assert_called_once_with(argument)
+        paths = self.client.get('/openapi.json').json()['paths']
+        self.assertIn('/api/books', paths)
+        self.assertIn('/api/librarian/books', paths)
+        self.assertFalse(any('libraian' in path or '/books/books' in path for path in paths))
+
+    def test_alter_book_updates_only_supplied_fields_and_persists(self):
+        self.login()
+        response = self.client.patch('/api/librarian/books/9780141439518', json={'title': '  Revised title  '})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()['title'], 'Revised title')
+        self.assertEqual(response.json()['summary'], 'Summary')
+        self.assertEqual(response.json()['publication_year'], 2003)
+        self.assertEqual(response.json()['total_copies'], 2)
+        self.assertEqual(response.json()['available_copies'], 0)
+        # A separate request/connection must observe the committed change.
+        self.assertEqual(self.client.get('/api/books').json()[0]['title'], 'Revised title')
+
+    def test_alter_book_updates_related_records_and_can_clear_summary(self):
+        with test_database(self.path) as db:
+            db.execute("INSERT INTO authors VALUES (2, 'New Author')")
+            db.execute("INSERT INTO publisher VALUES (2, 'New Publisher')")
+        self.login()
+        response = self.client.patch('/api/librarian/books/9780141439518', json={
+            'auth_id': 2, 'publisher_id': 2, 'genre': 'Fiction', 'publication_year': 2024, 'summary': None,
+        })
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()['author'], 'New Author')
+        self.assertEqual(response.json()['publisher'], 'New Publisher')
+        self.assertEqual(response.json()['genre'], 'Fiction')
+        self.assertEqual(response.json()['publication_year'], 2024)
+        with test_database(self.path) as db:
+            self.assertIsNone(db.execute('SELECT summary FROM books').fetchone()[0])
+
+    def test_alter_book_rejects_invalid_bodies_and_isbn(self):
+        self.login()
+        invalid = ({}, {'title': ''}, {'title': '   '}, {'title': None}, {'title': 'x' * 151},
+                   {'genre': None}, {'genre': 'x' * 46}, {'summary': 'x' * 501},
+                   {'auth_id': 0}, {'publisher_id': None}, {'publication_year': 32768},
+                   {'publication_year': 0}, {'ISBN': '9780000000000'}, {'unknown': 'value'})
+        for body in invalid:
+            with self.subTest(body=body):
+                response = self.client.patch('/api/librarian/books/9780141439518', json=body)
+                self.assertEqual(response.status_code, 422, response.text)
+        self.assertEqual(self.client.patch('/api/librarian/books/not-an-isbn', json={'title': 'New'}).status_code, 422)
+        self.assertEqual(self.client.get('/api/books').json()[0]['title'], 'Pride and Prejudice')
+
+    def test_alter_book_rejects_missing_book_author_or_publisher(self):
+        self.login()
+        response = self.client.patch('/api/librarian/books/9780000000000', json={'title': 'New'})
+        self.assertEqual(response.status_code, 404, response.text)
+        for field in ('auth_id', 'publisher_id'):
+            response = self.client.patch('/api/librarian/books/9780141439518', json={field: 999, 'title': 'New'})
+            self.assertEqual(response.status_code, 422, response.text)
+        self.assertEqual(self.client.get('/api/books').json()[0]['title'], 'Pride and Prejudice')
+
+    def test_alter_book_accepts_unchanged_values_and_parameterizes_text(self):
+        self.login()
+        response = self.client.patch('/api/librarian/books/9780141439518', json={'title': 'Pride and Prejudice'})
+        self.assertEqual(response.status_code, 200, response.text)
+        title = "A title', genre = 'injected"
+        response = self.client.patch('/api/librarian/books/9780141439518', json={'title': title})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()['title'], title)
+        self.assertEqual(response.json()['genre'], 'Classic fiction')
+
+    def test_alter_book_rolls_back_when_commit_fails(self):
+        self.login()
+        class FailingConnection(LibraryConnection):
+            def commit(self):
+                raise OperationalError('Commit failed', errno=2003)
+        with patch('config.db.connect_db', lambda: FailingConnection(self.path)):
+            response = self.client.patch('/api/librarian/books/9780141439518', json={'title': 'Unsaved title'})
+        self.assertEqual(response.status_code, 503, response.text)
+        with test_database(self.path) as db:
+            self.assertEqual(db.execute('SELECT title FROM books').fetchone()[0], 'Pride and Prejudice')
+
+    def add_unused_book(self):
+        with test_database(self.path) as db:
+            db.execute("INSERT INTO books VALUES ('9780000000000', 'Unused title', 1, 'Fiction', NULL, 1, 2024)")
+            db.execute("INSERT INTO wrote VALUES (1, '9780000000000')")
+
+    def test_delete_book_removes_unused_title_and_author_link(self):
+        self.add_unused_book()
+        self.login()
+        response = self.client.delete('/api/librarian/books/9780000000000')
+        self.assertEqual(response.status_code, 204, response.text)
+        self.assertEqual(response.content, b'')
+        self.assertEqual(self.client.get('/api/books?search=9780000000000').json(), [])
+        self.assertEqual(self.client.get('/api/books').json()[0]['title'], 'Pride and Prejudice')
+        with test_database(self.path) as db:
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM wrote').fetchone()[0], 0)
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM authors').fetchone()[0], 1)
+
+    def test_delete_book_rejects_missing_or_invalid_isbn(self):
+        self.login()
+        self.assertEqual(self.client.delete('/api/librarian/books/9780000000000').status_code, 404)
+        self.assertEqual(self.client.delete('/api/librarian/books/not-an-isbn').status_code, 422)
+
+    def test_delete_book_preserves_copies_loans_and_reports(self):
+        self.login()
+        for reference in ('copy', 'active loan', 'returned loan', 'report'):
+            with self.subTest(reference=reference):
+                with test_database(self.path) as db:
+                    db.execute('DELETE FROM reserve')
+                    db.execute('DELETE FROM book_copies')
+                    db.execute('DELETE FROM reports')
+                    if reference == 'copy':
+                        db.execute("INSERT INTO book_copies VALUES (1, '9780141439518', 'A1', 'GOOD')")
+                    elif reference == 'report':
+                        db.execute("INSERT INTO reports VALUES (1, 1, '9780141439518')")
+                    else:
+                        returned = '2020-01-10' if reference == 'returned loan' else None
+                        db.execute("INSERT INTO reserve VALUES (1, 10, '9780141439518', 1, 1, '2020-01-01', '2020-01-15', ?)", (returned,))
+                response = self.client.delete('/api/librarian/books/9780141439518')
+                self.assertEqual(response.status_code, 409, response.text)
+                self.assertEqual(self.client.get('/api/books').json()[0]['title'], 'Pride and Prejudice')
+
+    def test_delete_book_rolls_back_when_commit_fails(self):
+        self.add_unused_book()
+        self.login()
+        class FailingConnection(LibraryConnection):
+            def commit(self):
+                raise OperationalError('Commit failed', errno=2003)
+        with patch('config.db.connect_db', lambda: FailingConnection(self.path)):
+            response = self.client.delete('/api/librarian/books/9780000000000')
+        self.assertEqual(response.status_code, 503, response.text)
+        with test_database(self.path) as db:
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM books').fetchone()[0], 2)
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM wrote').fetchone()[0], 1)
+
+    def test_delete_book_handles_foreign_key_conflict(self):
+        self.add_unused_book()
+        self.login()
+        original = Cursor.execute
+        def reject_delete(cursor, statement, params=()):
+            if statement.startswith('DELETE FROM books'):
+                raise IntegrityError('Referenced book', errno=1451)
+            return original(cursor, statement, params)
+        with patch.object(Cursor, 'execute', reject_delete):
+            response = self.client.delete('/api/librarian/books/9780000000000')
+        self.assertEqual(response.status_code, 409, response.text)
+        self.assertEqual(len(self.client.get('/api/books').json()), 2)

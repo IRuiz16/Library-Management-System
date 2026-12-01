@@ -134,3 +134,18 @@ export function searchLibrarianLoans(query, signal) {
 export function searchLibrarianMembers(query, signal) {
   return request(`/librarian/search/members?q=${encodeURIComponent(query)}`, { signal })
 }
+
+function manage(path, options = {}) {
+  const timeout = AbortSignal.timeout(15000)
+  return request(path, { ...options, signal: options.signal ? AbortSignal.any([options.signal, timeout]) : timeout })
+}
+
+export function getBook(ISBN, signal) { return manage(`/books/${encodeURIComponent(ISBN)}`, { signal }) }
+export function getBookOptions(signal) { return manage('/librarian/books/options', { signal }) }
+export function createBook(book, signal) { return manage('/librarian/books', { method: 'POST', body: JSON.stringify(book), signal }) }
+export function updateBook(ISBN, changes, signal) { return manage(`/librarian/books/${encodeURIComponent(ISBN)}`, { method: 'PATCH', body: JSON.stringify(changes), signal }) }
+export function deleteBook(ISBN, signal) { return manage(`/librarian/books/${encodeURIComponent(ISBN)}`, { method: 'DELETE', signal }) }
+export function getBookCopies(ISBN, signal) { return manage(`/librarian/books/${encodeURIComponent(ISBN)}/copies`, { signal }) }
+export function createCopy(ISBN, copy, signal) { return manage(`/librarian/books/${encodeURIComponent(ISBN)}/copies`, { method: 'POST', body: JSON.stringify(copy), signal }) }
+export function updateCopy(ISBN, copyId, changes, signal) { return manage(`/librarian/books/${encodeURIComponent(ISBN)}/copies/${copyId}`, { method: 'PATCH', body: JSON.stringify(changes), signal }) }
+export function deleteCopy(ISBN, copyId, signal) { return manage(`/librarian/books/${encodeURIComponent(ISBN)}/copies/${copyId}`, { method: 'DELETE', signal }) }

@@ -35,7 +35,7 @@ class BookTests(unittest.TestCase):
                     (2, '9780000000001', 'GOOD'), (3, '9780000000001', 'REPAIR');
                 INSERT INTO reserve VALUES (1, NULL), (2, '2026-01-01'), (2, '2026-02-01');
             ''')
-        db_patch = patch('services.auth_service.connect_db', lambda: Connection(self.path))
+        db_patch = patch('config.db.connect_db', lambda: Connection(self.path))
         db_patch.start()
         self.addCleanup(db_patch.stop)
         init_patch = patch('src.main.initialize_sessions')
@@ -80,7 +80,7 @@ class BookTests(unittest.TestCase):
                 self.assertEqual(len(response.json()), count)
 
     def test_database_failure_is_503_instead_of_empty_search_results(self):
-        with patch('services.auth_service.connect_db', side_effect=OperationalError('private details', errno=2003)):
+        with patch('config.db.connect_db', side_effect=OperationalError('private details', errno=2003)):
             response = self.client.get('/api/books')
         self.assertEqual(response.status_code, 503)
         self.assertNotIn('private details', response.text)

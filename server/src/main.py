@@ -2,17 +2,17 @@
 from contextlib import asynccontextmanager
 import logging
 import os
+import secrets
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from mysql.connector import Error as DatabaseError
+from starlette.middleware.sessions import SessionMiddleware
 
 from config.db import connect_db  # Loads server/.env before reading settings.
 from routes.api import router as api_router
-from starlette.middleware.sessions import SessionMiddleware
-import secrets
 from services.auth_service import initialize_sessions
 
 logger = logging.getLogger(__name__)
@@ -29,7 +29,8 @@ allowed_origins = [origin.strip().rstrip('/') for origin in os.getenv(
     'FRONTEND_ORIGINS', 'http://localhost:5173,http://127.0.0.1:5173',
 ).split(',') if origin.strip()]
 app.add_middleware(CORSMiddleware, allow_origins=allowed_origins, allow_credentials=True,
-                   allow_methods=['GET', 'POST', 'OPTIONS'], allow_headers=['Content-Type'])
+                   allow_methods=['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+                   allow_headers=['Content-Type', 'Authorization'])
 
 
 @app.middleware('http')

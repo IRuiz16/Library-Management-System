@@ -1,5 +1,4 @@
 """Reader account operations. The SQL statements are in queries/auth_queries.py."""
-from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 import hashlib
 from pathlib import Path
@@ -8,7 +7,7 @@ import secrets
 from fastapi import HTTPException
 from mysql.connector import Error as DatabaseError, IntegrityError
 
-from config.db import connect_db
+from config.db import database
 from queries import auth_queries as sql
 from services.password_service import hash_password, verify_password
 
@@ -89,25 +88,6 @@ def logout_reader(token: str | None):
         with database() as (connection, cursor):
             cursor.execute(sql.DELETE_SESSION, (token_hash(token),))
             connection.commit()
-
-
-# Supporting code: connection cleanup, browser sessions, and first-time setup.
-@contextmanager
-def database():
-    """Open a connection, undo failed transactions, and always close it."""
-    connection = connect_db()
-    cursor = None
-    try:
-        cursor = connection.cursor(dictionary=True)
-        yield connection, cursor
-    except Exception:
-        connection.rollback()
-        raise
-    finally:
-        if cursor is not None:
-            cursor.close()
-        connection.close()
-
 
 def token_hash(token: str) -> str:
     # A session token identifies a login. It is separate from the user's password.

@@ -31,6 +31,21 @@ try {
   const reader = createDemoAccount()
   const librarian = createLibrarianDemoAccount()
   const catalog = createDemoCatalog()
+  const inventory = new Map()
+  let nextCopyId = 100
+  function bookDetails(ISBN) {
+    const book = catalog.find(item => item.ISBN === ISBN) || librarian.catalog.find(item => item.ISBN === ISBN)
+    return book && { auth_id: 1, publisher_id: 1, publisher: 'Test Press', publication_year: 2024, summary: '', ...book }
+  }
+  function syncCopies(ISBN) {
+    const copies = inventory.get(ISBN) || []
+    const total = copies.length
+    const available = copies.filter(copy => copy.available).length
+    const row = librarian.catalog.find(item => item.ISBN === ISBN)
+    if (row) Object.assign(row, { copiesTotal: total, copiesAvailable: available })
+    const book = catalog.find(item => item.ISBN === ISBN)
+    if (book) Object.assign(book, { total_copies: total, available_copies: available })
+  }
   let role = null
   function send(method, params = {}) {
     const id = ++nextId
@@ -59,6 +74,48 @@ try {
     else if (path === '/readers/me' && role === 'reader') body = reader.reader
     else if (path === '/readers/me/loans' && role === 'reader') body = reader.loans
     else if (path === '/books') body = catalog
+    else if (path.startsWith('/books/')) {
+      body = bookDetails(path.split('/').at(-1))
+      if (!body) { status = 404; body = { detail: 'Book not found.' } }
+    }
+    else if (path === '/librarian/books/options' && role === 'librarian') body = { authors: [{ auth_id: 1, name: 'Jane Austen' }], publishers: [{ publisher_id: 1, name: 'Test Press' }] }
+    else if (path.startsWith('/librarian/books') && role === 'librarian') {
+      const method = event.request.method
+      const data = event.request.postData ? JSON.parse(event.request.postData) : null
+      const parts = path.split('/')
+      const ISBN = parts[3]
+      if (parts[4] === 'copies') {
+        const copies = inventory.get(ISBN) || []
+        const id = Number(parts[5])
+        const copy = copies.find(item => item.copy_id === id)
+        if (method === 'GET') body = copies
+        else if (method === 'POST') {
+          body = { copy_id: nextCopyId++, ISBN, ...data, available: data.copy_condition === 'REPAIR' ? 0 : 1, has_loans: 0 }
+          copies.push(body); inventory.set(ISBN, copies); status = 201
+        } else if (!copy) { status = 404; body = { detail: 'Copy not found.' } }
+        else if (method === 'PATCH') { Object.assign(copy, data, { available: data.copy_condition === 'REPAIR' ? 0 : 1 }); body = copy }
+        else if (copy.has_loans) { status = 409; body = { detail: 'Cannot delete a copy with borrowing history.' } }
+        else { copies.splice(copies.indexOf(copy), 1); status = 204 }
+        syncCopies(ISBN)
+      } else if (method === 'POST') {
+        if (bookDetails(data.ISBN)) { status = 409; body = { detail: 'A book with this ISBN already exists.' } }
+        else {
+          const book = { ...data, author: 'Jane Austen', publisher: 'Test Press', total_copies: 1, available_copies: 1 }
+          catalog.push(book); librarian.catalog.push({ ...book, copiesTotal: 1, copiesAvailable: 1 })
+          inventory.set(data.ISBN, [{ copy_id: nextCopyId++, ISBN: data.ISBN, shelf_location: data.shelf_location || 'New arrivals', copy_condition: 'GOOD', available: 1, has_loans: 0 }])
+          body = { ISBN: data.ISBN, message: 'Book added with one available copy.' }; status = 201
+        }
+      } else if (method === 'PATCH') {
+        Object.assign(catalog.find(item => item.ISBN === ISBN), data)
+        Object.assign(librarian.catalog.find(item => item.ISBN === ISBN), data)
+        body = bookDetails(ISBN)
+      } else if ((inventory.get(ISBN) || []).length) { status = 409; body = { detail: 'Cannot delete a book with existing copies, loans, or reports.' } }
+      else {
+        catalog.splice(catalog.findIndex(item => item.ISBN === ISBN), 1)
+        librarian.catalog.splice(librarian.catalog.findIndex(item => item.ISBN === ISBN), 1)
+        status = 204
+      }
+    }
     else if (path === '/readers/me/holds') { status = 404; body = { detail: 'Not Found' } }
     else if (path.startsWith('/librarian/search/') && role === 'librarian') {
       const field = path.endsWith('/catalog') ? 'catalog' : path.endsWith('/loans') ? 'loans' : 'readers'
@@ -68,7 +125,7 @@ try {
     await send('Fetch.fulfillRequest', {
       requestId: event.requestId, responseCode: status,
       responseHeaders: [{ name: 'Content-Type', value: 'application/json' }],
-      body: Buffer.from(JSON.stringify(body)).toString('base64'),
+      ...(status === 204 ? {} : { body: Buffer.from(JSON.stringify(body)).toString('base64') }),
     })
   }
   socket.onmessage = ({ data }) => {
@@ -105,7 +162,8 @@ try {
   const text = value => `document.body.innerText.includes(${JSON.stringify(value)})`
   async function click(label) {
     await evaluate(`(() => {
-      const button = [...document.querySelectorAll('button')].find(item => item.offsetParent !== null && (item.textContent.includes(${JSON.stringify(label)}) || item.getAttribute('aria-label')?.startsWith(${JSON.stringify(label)})));
+      const root = document.querySelector('dialog[open]') || document;
+      const button = [...root.querySelectorAll('button')].find(item => item.offsetParent !== null && (item.textContent.includes(${JSON.stringify(label)}) || item.getAttribute('aria-label')?.startsWith(${JSON.stringify(label)})));
       if (!button) throw new Error('Missing button: ' + ${JSON.stringify(label)});
       button.click();
     })()`)
@@ -113,13 +171,25 @@ try {
   async function fill(id, value) {
     await evaluate(`(() => {
       const input = document.getElementById(${JSON.stringify(id)});
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(value)});
+      const prototype = input instanceof HTMLSelectElement ? HTMLSelectElement.prototype : input instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      Object.getOwnPropertyDescriptor(prototype, 'value').set.call(input, ${JSON.stringify(value)});
       input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
     })()`)
   }
   async function logout() {
-    await evaluate("document.querySelector('button.signout').click()")
+    for (const width of [1280, 390]) {
+      await send('Emulation.setDeviceMetricsOverride', { width, height: 720, deviceScaleFactor: 1, mobile: false })
+      assert.equal(await evaluate(`(() => {
+        const button = document.querySelector('.topbar-actions button.signout');
+        if (!button) return false;
+        const rect = button.getBoundingClientRect();
+        return button.textContent.trim() === 'Log out' && !button.disabled && rect.width > 0 && rect.top >= 0 && rect.bottom <= innerHeight && rect.left >= 0 && rect.right <= innerWidth;
+      })()`), true, `Header logout is visible at width ${width}`)
+    }
+    await evaluate("document.querySelector('.topbar-actions button.signout').click()")
     await wait("Boolean(document.getElementById('email'))")
+    await send('Emulation.clearDeviceMetricsOverride')
   }
   async function reload() { await send('Page.reload'); await delay(150) }
   await send('Page.navigate', { url: 'http://127.0.0.1:5173' })
@@ -161,6 +231,54 @@ try {
     input.dispatchEvent(new Event('input', { bubbles: true }));
   })()`)
   await wait(text('1 title found'))
+  await fill('librarian-catalog-search', '')
+  await wait(text('6 titles found'))
+  await click('Add book')
+  await wait("Boolean(document.getElementById('book-isbn'))")
+  await fill('book-isbn', '9780000000000')
+  await fill('book-title', 'Browser Test Book')
+  await fill('book-author', '1')
+  await fill('book-genre', 'Fiction')
+  await fill('book-publisher', '1')
+  await fill('book-year', '2025')
+  await click('Add book')
+  await wait(text('7 titles found'))
+  assert.equal(await evaluate("[...document.querySelectorAll('tbody tr')].find(row => row.textContent.includes('Browser Test Book'))?.textContent.includes('1 / 1 available')"), true)
+  await click('Edit: Browser Test Book')
+  await wait("document.getElementById('book-title')?.value === 'Browser Test Book'")
+  await fill('book-title', 'Revised Browser Book')
+  await fill('book-summary', 'Updated in the browser check.')
+  await click('Save book')
+  await wait(text('Revised Browser Book'))
+  await wait("!document.querySelector('dialog[open]')")
+  await click('Manage copies: Revised Browser Book')
+  await wait("Boolean(document.getElementById('copy-location-new'))")
+  assert.equal(await evaluate("document.querySelectorAll('.copy-form strong').length"), 1)
+  await fill('copy-location-new', 'B4')
+  await click('Add copy')
+  await wait("document.querySelectorAll('.copy-form strong').length === 2")
+  const copyId = await evaluate("document.querySelector('.copy-form strong').textContent.replace('Copy #', '')")
+  await fill(`copy-condition-${copyId}`, 'REPAIR')
+  await click('Save copy')
+  await wait("document.querySelector('.copy-form select')?.value === 'REPAIR' && document.querySelector('.copy-form .badge')?.textContent === 'In repair'")
+  await click('Close')
+  await click('Delete: Revised Browser Book')
+  await click('Delete title')
+  await wait(text('Cannot delete a book with existing copies'))
+  await click('Close')
+  await click('Manage copies: Revised Browser Book')
+  await wait("document.querySelectorAll('.copy-form strong').length === 2")
+  for (const remaining of [1, 0]) {
+    await click('Remove copy')
+    await click('Confirm removal')
+    await wait(`document.querySelectorAll('.copy-form strong').length === ${remaining}`)
+  }
+  await click('Close')
+  await click('Delete: Revised Browser Book')
+  await click('Delete title')
+  await wait(text('6 titles found'))
+  assert.equal(await evaluate(text('Revised Browser Book')), false)
+  console.log('PASS title creation/edit/deletion, copy creation/repair/removal, and blocked deletion feedback')
   await click('Active Loans')
   await wait(text('4 loans found'))
   await click('Members')

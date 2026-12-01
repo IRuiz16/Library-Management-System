@@ -2,16 +2,13 @@
 from fastapi import APIRouter, Request, HTTPException, Query
 from pydantic import BaseModel
 from controllers import librarian_controller
+from dependencies import check_librarian
 
 router = APIRouter(prefix="/librarian", tags=["Librarian"])
 
 class LoginRequest(BaseModel):
     login_id: int
     password: str
-
-def check_librarian(request: Request):
-    if "librarian_login_id" not in request.session:
-        raise HTTPException(status_code=401, detail="Librarian login required")
 
 @router.post("/login")
 def librarian_login(data: LoginRequest, request: Request):

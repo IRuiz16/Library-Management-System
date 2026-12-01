@@ -95,7 +95,7 @@ class AuthTests(unittest.TestCase):
                 INSERT INTO authors VALUES (1, 'Test Author');
                 INSERT INTO books VALUES ('1234567890123', 'Test Book', 1, 'Fiction');
             ''')
-        self.db_patch = patch('services.auth_service.connect_db', lambda: Connection(self.path))
+        self.db_patch = patch('config.db.connect_db', lambda: Connection(self.path))
         self.db_patch.start()
         self.init_patch = patch('src.main.initialize_sessions')
         self.init_patch.start()
@@ -206,7 +206,7 @@ class AuthTests(unittest.TestCase):
         self.assertEqual(response.status_code, 403)
 
     def test_database_failures_return_a_safe_error(self):
-        with patch('services.auth_service.connect_db', side_effect=OperationalError('private database details', errno=2003)):
+        with patch('config.db.connect_db', side_effect=OperationalError('private database details', errno=2003)):
             response = self.register()
         self.assertEqual(response.status_code, 503)
         self.assertNotIn('private database details', response.text)

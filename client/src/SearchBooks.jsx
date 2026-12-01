@@ -83,7 +83,11 @@ export default function SearchBooks({ demo, visible }) {
       if (!validHolds(reservations)) throw new Error('Invalid reservation data.')
       setHolds(reservations)
       setHoldsReady(true)
-    }).catch(() => { if (current) setHolds([]) })
+    }).catch(() => {
+      if (current) {
+        setHolds([])
+      }
+    })
     Promise.allSettled([catalogRequest, holdsRequest]).finally(() => clearTimeout(timeout))
     return () => { current = false; clearTimeout(timeout); controller.abort() }
   }, [demo, visible, attempt])
