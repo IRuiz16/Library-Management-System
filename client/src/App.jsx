@@ -5,6 +5,7 @@ import './App.css'
 import SearchBooks from './SearchBooks'
 import LogoutButton from './LogoutButton'
 import LibrarianCatalog from './LibrarianCatalog'
+import StaffManagement from './StaffManagement'
 
 function Mark() {
   return <span className="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M3 4c4-1 6 0 9 2 3-2 5-3 9-2v15c-4-1-6 0-9 2-3-2-5-3-9-2V4ZM12 6v15" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" /></svg></span>
@@ -35,25 +36,71 @@ function Login({ onLogin, initialError = '' }) {
   async function submit(event) {
     event.preventDefault()
     if (busy) return
+
     if (registering && password !== confirmation) {
       setError('Your passwords do not match. Please try again.')
       return
     }
+
     setBusy(true)
     setError('')
+
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), 15000)
+
     try {
-      const type = !registering && /^\d+$/.test(email.trim()) ? 'librarian' : 'reader'
-      const account = registering
-        ? await registerAccount({ name: name.trim(), email: email.trim(), password, phone_no: phone.trim() || null, address: address.trim() || null }, controller.signal)
-        : type === 'librarian'
-          ? await signInLibrarian(email.trim(), password, controller.signal)
-          : await signIn(email.trim(), password, controller.signal)
+      let account
+      let type
+
+      if (registering) {
+        type = 'reader'
+        account = await registerAccount(
+          {
+            name: name.trim(),
+            email: email.trim(),
+            password,
+            phone_no: phone.trim() || null,
+            address: address.trim() || null,
+          },
+          controller.signal
+        )
+      } else {
+        // Try librarian login first using either ID or email.
+        try {
+          account = await signInLibrarian(
+            email.trim(),
+            password,
+            controller.signal
+          )
+          type = 'librarian'
+        } catch (err) {
+          // Only try reader login if librarian credentials were rejected.
+          if (err.status !== 401) throw err
+
+          account = await signIn(
+            email.trim(),
+            password,
+            controller.signal
+          )
+          type = 'reader'
+        }
+      }
+
       onLogin({ type, account }, false)
+    } catch (err) {
+      setError(
+        err.name === 'AbortError'
+          ? 'The request timed out. Please try again.'
+          : err instanceof TypeError
+            ? 'Unable to reach the library service. Please try again.'
+            : err.message
+      )
+    } finally {
+      clearTimeout(timeout)
+      setBusy(false)
+      setPassword('')
+      setConfirmation('')
     }
-    catch (err) { setError(err.name === 'AbortError' ? 'The request timed out. Please try again.' : err instanceof TypeError ? 'Unable to reach the library service. Please try again.' : err.message) }
-    finally { clearTimeout(timeout); setBusy(false); setPassword(''); setConfirmation('') }
   }
   return <main className="login-layout">
     <section className="welcome-panel">
@@ -229,7 +276,7 @@ function LibrarianDashboard({ account, demo, onLogout }) {
         <Brand />
         <p className="nav-label">LIBRARIAN DESK</p>
         <nav aria-label="Librarian navigation">
-          {['Overview', 'Catalog', 'Active Loans', 'Members'].map((item, index) => (
+          {['Overview', 'Catalog', 'Active Loans', 'Members', 'Staff'].map((item, index) => (
             <button
               key={item}
               className={page === item ? 'nav-item selected' : 'nav-item'}
@@ -237,7 +284,7 @@ function LibrarianDashboard({ account, demo, onLogout }) {
               aria-current={page === item ? 'page' : undefined}
             >
               <span className="nav-symbol" aria-hidden="true">
-                {['▦', '📚', '◷', '👤'][index]}
+                {['▦', '📚', '◷', '👤', '♙'][index]}
               </span>
               {item}
               {page === item && <span className="nav-dot" />}
@@ -286,7 +333,9 @@ function LibrarianDashboard({ account, demo, onLogout }) {
                     ? 'Library Catalog'
                     : page === 'Active Loans'
                       ? 'Circulation & Loans'
-                      : 'Registered Members'}
+                      : page === 'Members'
+                        ? 'Registered Members'
+                        : 'Staff Management'}
               </h1>
               <p className="muted">
                 {page === 'Overview'
@@ -295,7 +344,9 @@ function LibrarianDashboard({ account, demo, onLogout }) {
                     ? 'Search and inspect branch book inventory and available copies.'
                     : page === 'Active Loans'
                       ? 'Monitor active checkouts, due dates, and overdue books.'
-                      : 'View registered library members and their active borrowing status.'}
+                      : page === 'Members'
+                        ? 'View registered library members and their active borrowing status.'
+                        : 'View existing staff members and create new librarian accounts.'}
               </p>
             </div>
             <span className="reader-tag">LIBRARIAN PORTAL</span>
@@ -464,6 +515,9 @@ function LibrarianDashboard({ account, demo, onLogout }) {
 
               {!filteredReaders.length && <p className="empty-state">No members match your search.</p>}
             </section>
+          )}
+          {page === 'Staff' && (
+            <StaffManagement demo={demo} />
           )}
 
           <footer className="dashboard-footer">

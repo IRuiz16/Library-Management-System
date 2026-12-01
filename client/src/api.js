@@ -49,11 +49,11 @@ export async function registerAccount(details, signal) {
 }
 
 // LIBRARIAN LOGIN
-export async function signInLibrarian(loginId, password, signal) {
+export async function signInLibrarian(identifier, password, signal) {
   await request('/librarian/login', {
     method: 'POST',
     body: JSON.stringify({
-      login_id: Number(loginId),
+      identifier,
       password,
     }),
     signal,
@@ -125,6 +125,10 @@ export function getBooksNeedingInspection(signal) {
 
 export function getAllStaff(signal) {
   return request('/librarian/staff', { signal })
+}
+
+export function createStaff(staff, signal) {
+  return request('/librarian/staff', {method: 'POST', body: JSON.stringify(staff), signal,})
 }
 
 export function searchLibrarianCatalog(query, signal) {

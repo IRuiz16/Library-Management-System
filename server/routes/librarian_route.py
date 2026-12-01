@@ -7,15 +7,23 @@ from dependencies import check_librarian
 router = APIRouter(prefix="/librarian", tags=["Librarian"])
 
 class LoginRequest(BaseModel):
-    login_id: int
+    identifier: str
+    password: str
+
+class StaffCreateRequest(BaseModel):
+    name: str
+    email: str
     password: str
 
 @router.post("/login")
 def librarian_login(data: LoginRequest, request: Request):
-    librarian = librarian_controller.login(data.login_id, data.password)
+    librarian = librarian_controller.login(
+        data.identifier.strip(),
+        data.password
+    )
 
     if not librarian:
-        raise HTTPException(status_code=401, detail="Invalid librarian ID or password")
+        raise HTTPException(status_code=401, detail="Invalid ID/email or password")
 
     request.session["librarian_login_id"] = librarian["login_id"]
     request.session["librarian_staff_id"] = librarian["staff_id"]
@@ -86,6 +94,19 @@ def books_for_inspection(request: Request):
 def staff_list(request: Request):
     check_librarian(request)
     return librarian_controller.get_staff()
+
+@router.post("/staff")
+def create_staff(data: StaffCreateRequest, request: Request):
+    check_librarian(request)
+
+    try:
+        return librarian_controller.create_staff(
+            data.name,
+            data.email,
+            data.password
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 @router.get("/reports/staff-activity")
 def staff_activity(request: Request):
