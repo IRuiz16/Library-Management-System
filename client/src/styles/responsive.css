@@ -1,0 +1,445 @@
+@media (min-width: 1550px) {
+  .welcome-copy {
+    margin-top: 110px;
+  }
+  .book-scene {
+    margin-top: 50px;
+  }
+  .login-form-wrap {
+    max-width: 420px;
+  }
+  .login-form-wrap h2 {
+    font-size: 44px;
+  }
+  .cover-stage {
+    min-height: 260px;
+  }
+  .book-cover {
+    width: 142px;
+    min-height: 202px;
+  }
+  .book-cover > strong {
+    font-size: 22px;
+  }
+}
+@media (max-width: 1150px) {
+  .sidebar {
+    width: 210px;
+    padding: 27px 15px 18px;
+  }
+  .sidebar .brand {
+    font-size: 23px;
+  }
+  .topbar {
+    padding: 0 26px;
+  }
+  .dashboard-main {
+    padding: 24px 26px 0;
+  }
+  .loan-date {
+    align-items: start;
+    flex-direction: column;
+  }
+  .welcome-panel {
+    padding: 35px 10% 25px;
+  }
+  .book-flat {
+    display: none;
+  }
+  .welcome-copy h1 {
+    font-size: 45px;
+  }
+  .login-panel {
+    padding: 38px 8% 25px;
+  }
+  .books-grid {
+    gap: 12px;
+  }
+  .cover-stage {
+    padding: 18px 10px;
+    min-height: 215px;
+  }
+  .stat-card {
+    padding: 18px;
+  }
+  .book-cover {
+    width: 115px;
+    min-height: 167px;
+  }
+}
+@media (max-width: 850px) {
+  .login-layout {
+    grid-template-columns: 40% 60%;
+  }
+  .welcome-copy h1 {
+    font-size: 36px;
+  }
+  .welcome-copy {
+    margin-top: 75px;
+  }
+  .welcome-copy p {
+    font-size: 13px;
+  }
+  .book-scene {
+    padding-left: 0;
+    gap: 5px;
+  }
+  .spine {
+    font-size: 8px;
+    padding: 16px 10px;
+  }
+  .login-panel {
+    padding: 33px 9% 25px;
+  }
+  .login-form-wrap h2 {
+    font-size: 32px;
+  }
+  .login-bottom span {
+    display: none;
+  }
+  .sidebar {
+    width: 175px;
+    padding: 25px 12px 15px;
+  }
+  .sidebar .brand {
+    font-size: 21px;
+    gap: 7px;
+    margin-left: 0;
+  }
+  .sidebar .brand-mark {
+    width: 34px;
+    height: 36px;
+  }
+  .brand-sub {
+    font-size: 6px;
+  }
+  .nav-item {
+    font-size: 10px;
+    padding: 12px 8px;
+    gap: 8px;
+  }
+  .sidebar-note {
+    padding: 15px 12px;
+  }
+  .sidebar-note h3 {
+    font-size: 18px;
+  }
+  .sidebar-account {
+    gap: 6px;
+  }
+  .sidebar-account strong {
+    font-size: 10px;
+  }
+  .sidebar-account .avatar {
+    width: 27px;
+    height: 27px;
+  }
+  .reader-tag {
+    display: none;
+  }
+  .dashboard-main {
+    padding: 20px 22px 0;
+  }
+  .topbar {
+    padding: 0 22px;
+  }
+  .stat-card {
+    padding: 15px 12px;
+  }
+  .stat-card > div {
+    font-size: 10px;
+  }
+  .books-grid {
+    grid-template-columns: 1fr;
+  }
+  .loan-card {
+    display: flex;
+  }
+  .cover-stage {
+    min-height: 175px;
+    width: 150px;
+    flex-shrink: 0;
+  }
+  .book-cover {
+    min-height: 141px;
+    width: 95px;
+    padding: 12px 8px;
+  }
+  .book-cover > strong {
+    font-size: 15px;
+  }
+  .book-cover > span {
+    font-size: 5px;
+  }
+  .book-cover i {
+    height: 19px;
+    width: 19px;
+    margin-bottom: 8px;
+  }
+  .loan-details {
+    padding: 22px;
+    flex: 1;
+    min-width: 0;
+  }
+  .loan-date {
+    margin-top: 16px;
+    flex-direction: row;
+  }
+  .section-heading {
+    align-items: start;
+  }
+  .section-heading .text-button {
+    max-width: 115px;
+    text-align: right;
+    font-size: 10px;
+  }
+  .return-notice {
+    flex-wrap: wrap;
+  }
+  .return-notice .text-button {
+    margin-left: 44px;
+  }
+  .today {
+    font-size: 9px;
+  }
+  .profile-panel dl {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 600px) {
+  .login-layout {
+    display: block;
+  }
+  .welcome-panel {
+    padding: 25px 27px 30px;
+  }
+  .welcome-panel .brand {
+    font-size: 23px;
+  }
+  .welcome-copy {
+    margin-top: 30px;
+  }
+  .welcome-copy h1 {
+    font-size: 40px;
+    margin: 13px 0 17px;
+  }
+  .welcome-copy h1 br:nth-child(2) {
+    display: none;
+  }
+  .welcome-copy p {
+    max-width: 290px;
+  }
+  .book-scene,
+  .welcome-footer {
+    display: none;
+  }
+  .login-panel {
+    padding: 25px 27px;
+  }
+  .login-top {
+    display: none;
+  }
+  .login-form-wrap {
+    padding: 15px 0 38px;
+    max-width: 100%;
+  }
+  .login-form-wrap h2 {
+    font-size: 32px;
+  }
+  .login-form-wrap form {
+    margin-top: 24px;
+  }
+  .login-bottom {
+    font-size: 8px;
+  }
+  .app-shell {
+    display: block;
+  }
+  .sidebar {
+    width: 100%;
+    height: auto;
+    position: relative;
+    padding: 19px 20px 10px;
+    border-right: 0;
+    border-bottom: 1px solid #e3e8df;
+  }
+  .sidebar .brand {
+    font-size: 23px;
+  }
+  .sidebar .brand-sub {
+    font-size: 7px;
+  }
+  .sidebar nav {
+    display: flex;
+    margin-top: 22px;
+    gap: 4px;
+  }
+  .nav-item {
+    width: auto;
+    flex: 1;
+    justify-content: center;
+    font-size: 10px;
+    padding: 11px 5px;
+    margin: 0;
+    gap: 6px;
+  }
+  .nav-symbol {
+    font-size: 15px;
+  }
+  .nav-dot,
+  .nav-label,
+  .sidebar-note {
+    display: none;
+  }
+  .sidebar-account {
+    position: absolute;
+    right: 20px;
+    top: 20px;
+    border: 0;
+    padding: 0;
+  }
+  .sidebar-account > div,
+  .sidebar-account > .avatar {
+    display: none;
+  }
+  .signout {
+    font-size: 24px;
+  }
+  .topbar {
+    height: 53px;
+    padding: 0 20px;
+  }
+  .dashboard-main {
+    padding: 18px 20px 0;
+  }
+  .demo-banner {
+    font-size: 9px;
+    padding: 9px 11px;
+    margin-bottom: 24px;
+    align-items: start;
+  }
+  .demo-banner span {
+    max-width: 220px;
+  }
+  .demo-banner button {
+    font-size: 9px;
+  }
+  .page-heading h1 {
+    font-size: 30px;
+  }
+  .page-heading .muted {
+    font-size: 11px;
+    max-width: 270px;
+  }
+  .stats-grid {
+    gap: 8px;
+  }
+  .stat-card {
+    padding: 13px 9px;
+  }
+  .stat-card > div {
+    font-size: 9px;
+    min-height: 29px;
+    line-height: 1.5;
+  }
+  .stat-number {
+    display: none;
+  }
+  .stat-card > strong {
+    font-size: 28px;
+    margin-top: 11px;
+  }
+  .stat-card small {
+    font-size: 8px;
+    line-height: 1.6;
+    display: block;
+  }
+  .return-notice {
+    padding: 14px;
+    gap: 10px;
+    margin: 20px 0 26px;
+  }
+  .return-notice > div {
+    flex: 1;
+  }
+  .return-notice strong {
+    font-size: 10px;
+  }
+  .return-notice p {
+    font-size: 9px;
+  }
+  .return-notice .text-button {
+    margin-left: 39px;
+  }
+  .section-heading h2 {
+    font-size: 17px;
+  }
+  .section-heading .text-button {
+    font-size: 9px;
+    max-width: 91px;
+  }
+  .cover-stage {
+    width: 120px;
+    padding: 18px 12px;
+  }
+  .loan-details {
+    padding: 17px 13px;
+  }
+  .loan-details h3 {
+    font-size: 13px;
+  }
+  .loan-date {
+    font-size: 8px;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .reading-footer {
+    padding: 18px 14px;
+    gap: 10px;
+  }
+  .reading-footer h3 {
+    font-size: 16px;
+  }
+  .reading-footer p {
+    font-size: 9px;
+  }
+  .reading-footer > span:last-child {
+    display: none;
+  }
+  .dashboard-footer {
+    font-size: 7px;
+  }
+  .history-panel,
+  .profile-panel {
+    padding: 17px;
+  }
+  .history-tools {
+    display: block;
+  }
+  .history-tools label + label {
+    margin-top: 15px;
+  }
+  .history-tools input,
+  .history-tools select {
+    padding: 10px 12px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .button,
+  .nav-item {
+    transition: background 0.15s;
+  }
+  .loan-card {
+    animation: arrive 0.4s ease both;
+  }
+  @keyframes arrive {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+}

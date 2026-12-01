@@ -1,0 +1,40 @@
+/* Account registration and session status. */
+.auth-switch {
+  margin-top: 18px;
+  color: #748078;
+  font-size: 12px;
+  text-align: center;
+}
+.auth-switch .text-button {
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: underline;
+}
+.optional-label {
+  color: #748078;
+  font-weight: 400;
+}
+.session-loading {
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+}
+.session-loading p {
+  color: #748078;
+}
+.sidebar-account .signout {
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+  border: 1px solid #dbe3d4;
+  border-radius: 5px;
+  padding: 5px 7px;
+}
+@media (min-width: 601px) and (max-width: 850px) {
+  .sidebar-account {
+    flex-wrap: wrap;
+  }
+}

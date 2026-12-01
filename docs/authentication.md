@@ -79,21 +79,21 @@ containing SQL strings: it is imported by the backend, not run as a SQL setup sc
 
 ## Frontend and application reference
 
-### 1. `client/src/App.jsx`
+### 1. Frontend screens and session handling
 
-`Login` now has **Create an account** and **Back to sign in** controls. Registration collects name, email, password/confirmation, and optional phone/address. It checks password confirmation before submitting. Errors appear beside the form, including duplicate email and invalid login messages. Successful login or registration opens the existing reader dashboard with data returned by Python. The profile displays that reader's name, email, phone, address, and reader ID. New readers naturally have an empty bookshelf/history.
+`client/src/features/auth/Login.jsx` has **Create an account** and **Back to sign in** controls. Registration collects name, email, password/confirmation, and optional phone/address. It checks password confirmation before submitting. Errors appear beside the form, including duplicate email and invalid login messages. Successful login or registration opens the existing reader dashboard with data returned by Python. The profile displays that reader's name, email, phone, address, and reader ID. New readers naturally have an empty bookshelf/history.
 
-`App` checks the existing cookie session on refresh. It keeps the account in React state, without saving passwords or session tokens in local storage. A rejected session clears the signed-in screen. The visible **Log out** button calls Python to revoke the session and then clears state, returning to the login screen. If logout cannot reach Python, the dashboard stays open and displays an error so a failed logout is not reported as successful.
+`client/src/App.jsx` selects the login or dashboard screen. Its `features/auth/useSession.js` hook checks the existing cookie session on refresh. It keeps the account in React state, without saving passwords or session tokens in local storage. A rejected session clears the signed-in screen. The visible **Log out** button calls Python to revoke the session and then clears state, returning to the login screen. If logout cannot reach Python, the dashboard stays open and displays an error so a failed logout is not reported as successful.
 
-### 2. `client/src/api.js`
+### 2. `client/src/api/`
 
-`signIn` and `registerAccount` send JSON to Python, then call `getAccount` to retrieve the profile and loans. `signOut` calls logout. Requests include the browser-managed cookie. Error responses include HTTP status so the startup check can distinguish “not signed in” from a service outage. Existing catalog/hold functions are preserved.
+`api/auth.js` contains `signIn` and `registerAccount`, which send JSON to Python, then call `getAccount` to retrieve the profile and loans. `signOut` calls logout. Requests include the browser-managed cookie. Error responses include HTTP status so the startup check can distinguish “not signed in” from a service outage. The shared request client is in `api/client.js`; catalog, holds, and librarian requests are grouped in their own API modules.
 
 ### 3. `server/src/main.py`
 
 Creates the actual FastAPI application, registers authentication routes under `/api`, and initializes the sessions table on startup. It sets allowed development origins, blocks foreign browser origins for mutations, disables caching of private responses, and returns safe validation/database errors. `GET /api/health` checks the database connection. Python API documentation is available at `http://127.0.0.1:8000/docs` when running.
 
-The teammate book/member modules are unfinished and are not imported by this entry point. Their existing code remains intact. The new reader/loan endpoints are functional; catalog/hold endpoints still need to be implemented by the responsible workflow owner. No fake catalog data is returned for live readers.
+Feature routers are registered in `server/routes/api.py`. See `server/README.md` for the current catalog, holds, and librarian endpoints. Live readers use database records; fictional data is limited to demo mode.
 
 ### 4. `server/routes/auth_route.py`
 
@@ -125,7 +125,7 @@ New passwords use scrypt with a unique random salt. Passwords are never stored a
 - `server/pyproject.toml` and `server/uv.lock`: server dependencies and reproducible versions.
 - `client/vite.config.js`: development proxy from `/api` to Python.
 - `client/.env.example`: explains the default proxy and optional API override.
-- `client/src/App.css`: small additions for registration, loading state, and the text logout button.
+- `client/src/styles/`: small additions for registration, loading state, and the text logout button.
 - `client/README.md` and root `README.md`: updated setup information and links to this guide, preserving the existing catalog documentation.
 - `.gitignore`: excludes local environment files so credentials do not get committed.
 - `server/tests/test_auth.py`: account/session regression tests.
@@ -146,7 +146,7 @@ Automated checks:
 ```powershell
 uv run --project server python -m unittest discover -s server/tests -v
 cd client
-node --test catalog.test.js
+npm test
 npm run build
 ```
 
