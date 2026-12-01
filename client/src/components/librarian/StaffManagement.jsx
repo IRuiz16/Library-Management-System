@@ -1,6 +1,6 @@
 
 import { useEffect, useState } from 'react'
-import { getAllStaff, createStaff } from './api'
+import { getAllStaff, createStaff } from '../../api'
 
 export default function StaffManagement({ demo }) {
   const [staff, setStaff] = useState([])

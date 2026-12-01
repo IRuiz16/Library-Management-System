@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { createBook, deleteBook, getBook, getBookOptions, searchLibrarianCatalog, updateBook } from './api'
+import { createBook, deleteBook, getBook, getBookOptions, searchLibrarianCatalog, updateBook } from '../../api'
 import BookForm from './BookForm'
 import CopyInventory from './CopyInventory'
 import InventoryDialog from './InventoryDialog'

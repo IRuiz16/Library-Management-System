@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { createCopy, deleteCopy, getBookCopies, updateCopy } from './api'
+import { createCopy, deleteCopy, getBookCopies, updateCopy } from '../../api'
 
 function CopyForm({ copy, busy, onSave, onDelete }) {
   const [location, setLocation] = useState(copy?.shelf_location || '')
