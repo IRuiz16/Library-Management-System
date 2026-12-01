@@ -9,6 +9,34 @@ role through its session cookie; all API requests use the shared `/api` prefix.
 
 See [Reader authentication walkthrough](../docs/authentication.md) for the complete setup, endpoint contracts, file-by-file explanations, and testing commands.
 
+## Frontend structure
+
+```text
+src/
+  App.jsx                 Session-based choice of login, reader, or librarian screen
+  api/                    Shared request client and API calls grouped by feature
+  components/             Shared branding, header, logout, book cover, and loan status
+  data/                   Fictional demo accounts and catalog
+  features/
+    auth/                 Login/registration form and session restoration hook
+    catalog/              Reader search, book details, holds, and catalog hook
+    reader/               Reader dashboard, overview, loans, and profile
+    librarian/            Librarian dashboard, overview, loans, and members
+      catalog/            Title forms, copy management, and inventory dialogs
+  styles/                 Formatted styles grouped by purpose; index.css defines order
+  utils/                  Date helpers, catalog rules, and PDF export
+tests/                    Catalog rule tests and browser regression checks
+```
+
+Keep shared UI in `components/`, feature-specific UI in its feature folder, and
+network calls in `api/`. `App.jsx` selects the screen; `features/auth/useSession.js`
+handles restoring sessions and expiration. `features/catalog/useCatalog.js` owns
+reader catalog loading and hold mutations. Styles are imported in their existing
+cascade order through `src/styles/index.css`.
+
+Run `npm run format` to format the frontend and `npm run format:check` to check
+formatting. Run `npm run lint`, `npm test`, and `npm run build` for validation.
+
 ## Run locally
 
 Configure `server/.env` using `server/.env.example`, then start the Python API from the project root:
@@ -29,7 +57,7 @@ Vite proxies `/api` to Python on port 8000. Leave `VITE_API_BASE_URL` unset for 
 
 **Explore demo account** still works with fictional data without signing in; demo data does not touch MySQL. Demo state resets on refresh.
 
-For browser regression checks, start Vite and run `node browser-smoke.mjs` from
+For browser regression checks, start Vite and run `npm run test:browser` from
 `client`. This uses headless Chrome with isolated API fixtures and makes no MySQL
 writes. Set `CHROME_PATH` if Chrome is installed somewhere other than the default
 Windows path. It checks both login flows, reader registration, refresh, search,
@@ -58,14 +86,14 @@ In demo mode, holds use fictional data and last for the current demo session, in
 
 Live mode implements these endpoints under the `/api` prefix:
 
-- `GET /books`: returns an array of `{ ISBN, title, author, genre, summary, publisher, publication_year, total_copies, available_copies }`. ISBN is a string; both counts are nonnegative integers. Summary is a string (empty if unknown). Count available copies by excluding `REPAIR` copies and copies with an active loan (`return_date IS NULL`); count each physical copy only once. `src/catalog.js` includes the equivalent calculation for reference and tests.
+- `GET /books`: returns an array of `{ ISBN, title, author, genre, summary, publisher, publication_year, total_copies, available_copies }`. ISBN is a string; both counts are nonnegative integers. Summary is a string (empty if unknown). Count available copies by excluding `REPAIR` copies and copies with an active loan (`return_date IS NULL`); count each physical copy only once. `src/utils/catalog.js` includes the equivalent calculation for reference and tests.
 - `GET /readers/me/holds`: returns the authenticated reader's hold records as `{ hold_id, ISBN, title, status, created_at, queue_position }`, where active requests have status `WAITING`.
 - `POST /readers/me/holds`: accepts `{ ISBN }` and returns the new `{ hold_id, ISBN, title, status: "WAITING", created_at, queue_position }`. The reader comes from the authenticated session. The server rechecks availability and duplicate holds under a title lock; a unique database constraint also prevents duplicates.
 
 - `DELETE /readers/me/holds/{hold_id}`: cancels only a hold owned by the signed-in reader. Cancelled holds are retained as history.
 
-These contracts are implemented in `src/api.js`. Catalog loading is independent of hold loading, so a missing or failed holds endpoint does not hide books. Hold actions stay disabled until holds load successfully. Failed requests are displayed rather than reported as successful holds. Requests have a 15-second timeout and the catalog can be reloaded.
+These contracts are implemented in `src/api/`. Catalog loading is independent of hold loading, so a missing or failed holds endpoint does not hide books. Hold actions stay disabled until holds load successfully. Failed requests are displayed rather than reported as successful holds. Requests have a 15-second timeout and the catalog can be reloaded.
 
 **Schema note:** `book_holds` stores the waiting queue separately from `reserve`, which represents actual copy loans. The additive `database/book_holds.sql` migration runs automatically at API startup when the table is missing. Holds are ordered by placement; cancellation moves later readers forward. A waiting hold does not allocate a copy, create a loan, or automatically check out a returned book. Librarian checkout/fulfillment remains a separate workflow.
 
-Run search and reservation rule tests with `node --test catalog.test.js`. Manually check search by title, author, and ISBN; the no-results state; availability filters; unavailable-book reservation and duplicate prevention; book details with keyboard close/focus trapping; and reservation state after navigating to another page and back.
+Run search and reservation rule tests with `npm test`. Manually check search by title, author, and ISBN; the no-results state; availability filters; unavailable-book reservation and duplicate prevention; book details with keyboard close/focus trapping; and reservation state after navigating to another page and back.
