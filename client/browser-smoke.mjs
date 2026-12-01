@@ -47,6 +47,9 @@ try {
     if (book) Object.assign(book, { total_copies: total, available_copies: available })
   }
   let role = null
+  let holdServiceAvailable = false
+  let nextHoldId = 1
+  const holds = []
   function send(method, params = {}) {
     const id = ++nextId
     return new Promise((resolve, reject) => {
@@ -116,7 +119,25 @@ try {
         status = 204
       }
     }
-    else if (path === '/readers/me/holds') { status = 404; body = { detail: 'Not Found' } }
+    else if (path.startsWith('/readers/me/holds') && role === 'reader') {
+      if (!holdServiceAvailable) { status = 404; body = { detail: 'Not Found' } }
+      else if (event.request.method === 'GET') body = holds.filter(hold => hold.status === 'WAITING')
+      else if (event.request.method === 'DELETE') {
+        const hold = holds.find(item => item.hold_id === Number(path.split('/').at(-1)))
+        if (!hold) { status = 404; body = { detail: 'Hold not found.' } }
+        else { hold.status = 'CANCELLED'; status = 204 }
+      } else {
+        const data = JSON.parse(event.request.postData)
+        const book = catalog.find(item => item.ISBN === data.ISBN)
+        if (!book) { status = 404; body = { detail: 'Book not found.' } }
+        else if (book.available_copies > 0) { status = 409; body = { detail: 'Copies are available.' } }
+        else if (holds.some(hold => hold.ISBN === data.ISBN && hold.status === 'WAITING')) { status = 409; body = { detail: 'You already have a hold on this book.' } }
+        else {
+          body = { hold_id: nextHoldId++, ISBN: book.ISBN, title: book.title, status: 'WAITING', queue_position: 1 }
+          holds.push(body); status = 201
+        }
+      }
+    }
     else if (path.startsWith('/librarian/search/') && role === 'librarian') {
       const field = path.endsWith('/catalog') ? 'catalog' : path.endsWith('/loans') ? 'loans' : 'readers'
       const query = new URL(event.request.url).searchParams.get('q').toLowerCase()
@@ -211,6 +232,27 @@ try {
   await click('View details for')
   await wait(text('About this book'))
   await click('Close')
+  holdServiceAvailable = true
+  await reload()
+  await wait(text('Hello, Browser.'))
+  await click('Search books')
+  await wait(text('6 books found'))
+  await fill('catalog-query', 'hobbit')
+  await wait(text('1 book found'))
+  await click('Place hold')
+  await wait(text('Queue position 1'))
+  assert.equal(await evaluate("[...document.querySelectorAll('button')].some(button => button.textContent === 'On hold' && button.disabled)"), true)
+  await click('Loans')
+  await click('Search books')
+  await wait(text('Your holds'))
+  await reload()
+  await wait(text('Hello, Browser.'))
+  await click('Search books')
+  await wait(text('Your holds'))
+  await click('Cancel hold')
+  await wait(text('Your hold has been cancelled.'))
+  await wait("!document.querySelector('.my-reservations')")
+  console.log('PASS unavailable-book hold placement, duplicate prevention, queue display, refresh persistence, and cancellation')
   await logout()
   console.log('PASS reader registration, refresh restoration, catalog despite missing holds, search, details, logout')
 

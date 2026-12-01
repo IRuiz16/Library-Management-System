@@ -46,12 +46,25 @@ Creating a title also creates one `GOOD` physical copy in the same transaction,
 so the book is immediately available. The optional `shelf_location` creation field
 defaults to `New arrivals`. Additional copies can be added separately. `REPAIR` copies and copies
 with active loans are excluded from availability. Copies with borrowing history
-cannot be deleted; titles referenced by copies, loans, or reports are retained.
+cannot be deleted; titles referenced by copies, loans, reports, or holds are retained.
 
-Reservation/hold endpoints still need implementation.
-The frontend loads books independently of holds, so search works while the
-reservation service is unavailable. Reservation actions remain disabled until
-the reader's holds can be loaded.
+Readers can place holds on unavailable titles through:
+
+- `GET /api/readers/me/holds`: list the reader's waiting holds and queue positions.
+- `POST /api/readers/me/holds`: accept `{ "ISBN": "9780141439518" }` and return a new waiting hold.
+- `DELETE /api/readers/me/holds/{hold_id}`: cancel an owned hold, preserving its history.
+
+All three require a reader session. Available books and duplicate active holds
+return 409. Placement locks the title while checking stock and duplicates, and a
+unique active-hold constraint provides an additional safeguard. Queue order uses
+hold IDs; cancelled holds are excluded from positions. Holds do not create loans
+or change copy availability. Returned copies are not automatically allocated or
+checked out; librarian fulfillment remains a separate workflow.
+
+The additive `database/book_holds.sql` migration is checked and applied at startup
+only when `book_holds` is missing. The main database setup script includes the same
+table for new installations. Restart the API after updating to initialize it.
+Catalog loading remains independent of hold loading.
 
 Run isolated backend tests from the repository root:
 

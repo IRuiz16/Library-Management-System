@@ -40,7 +40,7 @@ The API implements `POST /api/auth/register`, `POST /api/auth/login`, `POST /api
 
 `npm run build` creates `dist`. The backend enforces reader ownership; checkouts, returns, and librarian record editing remain separate workflows.
 
-## Book search and reservations
+## Book search and holds
 
 Librarians can manage titles from **Catalog** using **Add book**, **Edit**, and
 **Delete**, and manage physical inventory through **Manage copies**. Authors and
@@ -52,18 +52,20 @@ and fair copies are available unless checked out; copies in repair are unavailab
 Deletion requires confirmation, and the server preserves loan history. Successful
 changes refresh the catalog and dashboard totals. The demo catalog remains read-only.
 
-Select **Search books** in the reader sidebar. Search all fields or choose title, author, or ISBN; filter by availability. Each result shows available and total physical copies. Select the cover or title for the summary, publisher, publication year, genre, ISBN, and copy counts. Titles with zero available copies can be reserved; duplicate waiting requests are prevented and shown under Your reservations. Available books are checked out through a librarian.
+Select **Search books** in the reader sidebar. Search all fields or choose title, author, or ISBN; filter by availability. Each result shows available and total physical copies. Select the cover or title for the summary, publisher, publication year, genre, ISBN, and copy counts. Titles with zero available copies offer **Place hold**. Duplicate waiting holds are prevented; **Your holds** shows queue positions and a **Cancel hold** action. Available books are checked out through a librarian.
 
-In demo mode, the catalog is fictional and reservations last for the current signed-in demo session, including navigation between pages. Signing out or refreshing clears them. No demo reservation changes MySQL.
+In demo mode, holds use fictional data and last for the current demo session, including navigation between pages. Signing out or refreshing clears them. Live holds persist in MySQL across logout and refresh.
 
-Live mode uses these endpoints under the /api prefix in the Python backend. The catalog endpoint is implemented; the holds endpoints still need implementation:
+Live mode implements these endpoints under the `/api` prefix:
 
 - `GET /books`: returns an array of `{ ISBN, title, author, genre, summary, publisher, publication_year, total_copies, available_copies }`. ISBN is a string; both counts are nonnegative integers. Summary is a string (empty if unknown). Count available copies by excluding `REPAIR` copies and copies with an active loan (`return_date IS NULL`); count each physical copy only once. `src/catalog.js` includes the equivalent calculation for reference and tests.
-- `GET /readers/me/holds`: returns the authenticated reader's hold records as `{ hold_id, ISBN, status }`, where active requests have status `WAITING`.
-- `POST /readers/me/holds`: accepts `{ ISBN }` and returns the new `{ hold_id, ISBN, status: "WAITING" }`. Infer the reader from the authenticated session. Atomically recheck availability and duplicate waiting holds on the server; never trust the frontend's copy counts or accept an arbitrary reader ID.
+- `GET /readers/me/holds`: returns the authenticated reader's hold records as `{ hold_id, ISBN, title, status, created_at, queue_position }`, where active requests have status `WAITING`.
+- `POST /readers/me/holds`: accepts `{ ISBN }` and returns the new `{ hold_id, ISBN, title, status: "WAITING", created_at, queue_position }`. The reader comes from the authenticated session. The server rechecks availability and duplicate holds under a title lock; a unique database constraint also prevents duplicates.
 
-These contracts are prepared in `src/api.js`. Catalog loading is independent of reservation loading, so a missing or failed holds endpoint does not hide books. Reservation actions stay disabled until holds load successfully. Failed requests are displayed rather than reported as successful reservations. Requests have a 15-second timeout and the catalog can be reloaded.
+- `DELETE /readers/me/holds/{hold_id}`: cancels only a hold owned by the signed-in reader. Cancelled holds are retained as history.
 
-**Schema note:** the current `reserve` table represents actual copy loans and requires a non-null `copy_id`. A waiting reservation for an unavailable title needs its own holds table (or a deliberately revised schema). Do not insert waiting requests as active copy loans: that would conflict with the unique active-copy rule. No SQL changes are made by this frontend update.
+These contracts are implemented in `src/api.js`. Catalog loading is independent of hold loading, so a missing or failed holds endpoint does not hide books. Hold actions stay disabled until holds load successfully. Failed requests are displayed rather than reported as successful holds. Requests have a 15-second timeout and the catalog can be reloaded.
+
+**Schema note:** `book_holds` stores the waiting queue separately from `reserve`, which represents actual copy loans. The additive `database/book_holds.sql` migration runs automatically at API startup when the table is missing. Holds are ordered by placement; cancellation moves later readers forward. A waiting hold does not allocate a copy, create a loan, or automatically check out a returned book. Librarian checkout/fulfillment remains a separate workflow.
 
 Run search and reservation rule tests with `node --test catalog.test.js`. Manually check search by title, author, and ISBN; the no-results state; availability filters; unavailable-book reservation and duplicate prevention; book details with keyboard close/focus trapping; and reservation state after navigating to another page and back.

@@ -40,7 +40,7 @@ function ManagementPanel({ mode, book, onClose, onChanged }) {
     {error && <p role="alert" className="error-message">{error}</p>}
     {(mode === 'create' || mode === 'edit') && (data ? <BookForm book={data.book} options={data.options} busy={busy} onSave={payload => save(signal => mode === 'create' ? createBook(payload, signal) : updateBook(book.ISBN, payload, signal), mode === 'create' ? 'Book added with one available copy.' : 'Book updated.')} /> : !error && <p role="status">Loading book information...</p>)}
     {mode === 'copies' && <CopyInventory ISBN={book.ISBN} onChanged={onChanged} onBusy={setBusy} />}
-    {mode === 'delete' && <><p>Delete <strong>{book.title}</strong> from the catalog?</p><p className="muted">Titles with physical copies, loans, or reports must be retained.</p><div className="inventory-actions"><button className="button danger" disabled={busy} onClick={() => save(signal => deleteBook(book.ISBN, signal), 'Book deleted.')}>{busy ? 'Deleting...' : 'Delete title'}</button><button className="button secondary" disabled={busy} onClick={onClose}>Cancel</button></div></>}
+    {mode === 'delete' && <><p>Delete <strong>{book.title}</strong> from the catalog?</p><p className="muted">Titles with physical copies, loans, reports, or holds must be retained.</p><div className="inventory-actions"><button className="button danger" disabled={busy} onClick={() => save(signal => deleteBook(book.ISBN, signal), 'Book deleted.')}>{busy ? 'Deleting...' : 'Delete title'}</button><button className="button secondary" disabled={busy} onClick={onClose}>Cancel</button></div></>}
   </InventoryDialog>
 }
 

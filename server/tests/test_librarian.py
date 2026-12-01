@@ -41,6 +41,11 @@ class LibrarianTests(unittest.TestCase):
                 CREATE TABLE book_copies (copy_id INTEGER PRIMARY KEY, ISBN TEXT, shelf_location TEXT, copy_condition TEXT);
                 CREATE TABLE reserve (reserve_id INTEGER PRIMARY KEY, reader_id INTEGER, ISBN TEXT,
                     copy_id INTEGER, staff_id INTEGER, reserve_date TEXT, due_date TEXT, return_date TEXT);
+                CREATE TABLE book_holds (hold_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    reader_id INTEGER NOT NULL REFERENCES readers(reader_id) ON DELETE CASCADE, ISBN TEXT NOT NULL REFERENCES books(ISBN),
+                    status TEXT NOT NULL DEFAULT 'WAITING', created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                    active_hold INTEGER GENERATED ALWAYS AS (CASE WHEN status = 'WAITING' THEN 1 ELSE NULL END) STORED);
+                CREATE UNIQUE INDEX uq_waiting_book_hold ON book_holds (ISBN, reader_id, active_hold);
                 CREATE TABLE reports (report_no INTEGER PRIMARY KEY, staff_id INTEGER, ISBN TEXT);
                 CREATE TABLE wrote (auth_id INTEGER, ISBN TEXT REFERENCES books(ISBN) ON DELETE CASCADE);
                 CREATE VIEW book_availability AS
@@ -72,6 +77,9 @@ class LibrarianTests(unittest.TestCase):
         init_patch = patch('src.main.initialize_sessions')
         init_patch.start()
         self.addCleanup(init_patch.stop)
+        holds_patch = patch('src.main.initialize_holds')
+        holds_patch.start()
+        self.addCleanup(holds_patch.stop)
         self.client = TestClient(app)
         self.client.__enter__()
         self.addCleanup(self.client.__exit__, None, None, None)

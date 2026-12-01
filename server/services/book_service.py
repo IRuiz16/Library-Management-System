@@ -86,9 +86,9 @@ def delete_book(isbn: str):
         with database() as (connection, cursor):
             if not book_exists(cursor, isbn):
                 raise HTTPException(404, 'Book not found.')
-            cursor.execute(sql.CHECK_BOOK_REFERENCES, (isbn, isbn, isbn))
+            cursor.execute(sql.CHECK_BOOK_REFERENCES, (isbn, isbn, isbn, isbn))
             if cursor.fetchone() is not None:
-                raise HTTPException(409, 'Cannot delete a book with existing copies, loans, or reports.')
+                raise HTTPException(409, 'Cannot delete a book with existing copies, loans, reports, or holds.')
             cursor.execute(sql.DELETE_BOOK, (isbn,))
             connection.commit()
     except IntegrityError as error:

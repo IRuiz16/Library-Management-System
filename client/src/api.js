@@ -74,17 +74,21 @@ export function getCatalog(signal) {
   return request('/books', { signal })
 }
 
-// READER RESERVATIONS
-export function getMyReservations(signal) {
+// READER HOLDS
+export function getMyHolds(signal) {
   return request('/readers/me/holds', { signal })
 }
 
-export function reserveBook(ISBN, signal) {
+export function placeBookHold(ISBN, signal) {
   return request('/readers/me/holds', {
     method: 'POST',
     body: JSON.stringify({ ISBN }),
     signal,
   })
+}
+
+export function cancelBookHold(holdId, signal) {
+  return request(`/readers/me/holds/${holdId}`, { method: 'DELETE', signal })
 }
 
 // LIBRARIAN DASHBOARD

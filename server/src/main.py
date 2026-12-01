@@ -14,6 +14,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from config.db import connect_db  # Loads server/.env before reading settings.
 from routes.api import router as api_router
 from services.auth_service import initialize_sessions
+from services.hold_service import initialize_holds
 
 logger = logging.getLogger(__name__)
 
@@ -21,6 +22,7 @@ logger = logging.getLogger(__name__)
 @asynccontextmanager
 async def lifespan(app):
     initialize_sessions()
+    initialize_holds()
     yield
 
 

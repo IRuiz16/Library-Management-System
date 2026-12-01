@@ -33,6 +33,8 @@ CHECK_BOOK_REFERENCES = """
     SELECT 1 FROM reserve WHERE ISBN = %s
     UNION ALL
     SELECT 1 FROM reports WHERE ISBN = %s
+    UNION ALL
+    SELECT 1 FROM book_holds WHERE ISBN = %s
     LIMIT 1
 """
 

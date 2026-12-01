@@ -42,7 +42,7 @@ class Cursor:
         return self.cursor.lastrowid
 
     def execute(self, sql, params=()):
-        sql = sql.replace('%s', '?').replace('UTC_TIMESTAMP()', "datetime('now')")
+        sql = sql.replace(' FOR UPDATE', '').replace('%s', '?').replace('UTC_TIMESTAMP()', "datetime('now')")
         try:
             return self.cursor.execute(sql, params)
         except sqlite3.IntegrityError as error:
@@ -99,6 +99,9 @@ class AuthTests(unittest.TestCase):
         self.db_patch.start()
         self.init_patch = patch('src.main.initialize_sessions')
         self.init_patch.start()
+        holds_patch = patch('src.main.initialize_holds')
+        holds_patch.start()
+        self.addCleanup(holds_patch.stop)
         self.client = TestClient(app)
         self.client.__enter__()
         self.addCleanup(self.temp.cleanup)

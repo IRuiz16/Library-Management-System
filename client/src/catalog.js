@@ -12,7 +12,7 @@ export function matchesBook(book, query, field = 'all') {
 
 export function reservationError(book, holds) {
   if (book.available_copies > 0) return 'Copies are available. Visit your librarian to check one out.'
-  if (holds.some(hold => hold.ISBN === book.ISBN && hold.status === 'WAITING')) return 'You already have a reservation for this book.'
+  if (holds.some(hold => hold.ISBN === book.ISBN && hold.status === 'WAITING')) return 'You already have a hold on this book.'
   return ''
 }
 
