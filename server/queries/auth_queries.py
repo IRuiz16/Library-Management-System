@@ -1,12 +1,5 @@
-"""All SQL used by reader login, registration, profiles, loans, and logout.
 
-Read in order: registration -> login -> reader information -> sessions.
-Each %s is filled by cursor.execute(query, values), never string concatenation.
-Table definitions remain in database/library_management_setup.sql and
-database/auth_sessions.sql.
-"""
-
-# 1. REGISTER: create the login, then link a reader to its generated login_id.
+# REGISTER: create the login, then link a reader to its generated login_id.
 #this query adds a new auth, taking in the users password and linking to a reader using its generated login_id
 INSERT_LOGIN = """
     INSERT INTO authentication (password)
@@ -18,7 +11,7 @@ INSERT_READER = """
     VALUES (%s, %s, %s, %s, %s)
 """
 
-# 2. LOGIN: find the reader's stored password hash using their email
+# LOGIN: find the reader's stored password hash using their email
 # Python's verify_password() checks the entered password against this hash
 FIND_LOGIN = """
     SELECT readers.reader_id, authentication.login_id, authentication.password
@@ -34,7 +27,7 @@ UPDATE_PASSWORD = """
     WHERE login_id = %s
 """
 
-# 3. READER INFORMATION: the browser's valid session identifies the reader
+#READER INFORMATION: the browser's valid session identifies the reader
 FIND_CURRENT_READER = """
     SELECT readers.reader_id, readers.name, readers.email,
            readers.phone_no, readers.address
@@ -44,10 +37,14 @@ FIND_CURRENT_READER = """
       AND reader_sessions.expires_at > UTC_TIMESTAMP()
 """
 #this query gets the current readers loans
+# Fees are 25 cents per calendar day late; returning a book stops the daily fee.
+# auth_service.reader_loans() supplies the rate parameter in cents.
 FIND_READER_LOANS = """
     SELECT reserve.reserve_id, reserve.ISBN, books.title,
            authors.name AS author, books.genre,
-           reserve.reserve_date, reserve.due_date, reserve.return_date
+           reserve.reserve_date, reserve.due_date, reserve.return_date,
+           GREATEST(0, DATEDIFF(COALESCE(reserve.return_date, CURDATE()), reserve.due_date)) AS days_overdue,
+           GREATEST(0, DATEDIFF(COALESCE(reserve.return_date, CURDATE()), reserve.due_date)) * %s AS late_fee_cents
     FROM reserve
     JOIN books ON books.ISBN = reserve.ISBN
     JOIN authors ON authors.auth_id = books.auth_id
@@ -55,7 +52,7 @@ FIND_READER_LOANS = """
     ORDER BY reserve.reserve_date DESC, reserve.reserve_id DESC
 """
 
-# 4. SESSIONS: remember a login; delete its session when the reader logs out.
+#SESSIONS: remember a login; delete its session when the reader logs out.
 INSERT_SESSION = """
     INSERT INTO reader_sessions (token_hash, reader_id, expires_at)
     VALUES (%s, %s, %s)

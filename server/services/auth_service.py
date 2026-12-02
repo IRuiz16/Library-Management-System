@@ -12,6 +12,7 @@ from queries import auth_queries as sql
 from services.password_service import hash_password, verify_password
 
 SESSION_SECONDS = 8 * 60 * 60
+LATE_FEE_CENTS_PER_DAY = 25
 
 
 # Read these account operations first.
@@ -76,9 +77,9 @@ def current_reader(token: str | None):
 
 
 def reader_loans(reader_id: int):
-    """The route supplies the signed-in reader's ID, not an ID from the browser."""
+    """Return this reader's loans with server-calculated fees in integer cents."""
     with database() as (_, cursor):
-        cursor.execute(sql.FIND_READER_LOANS, (reader_id,))
+        cursor.execute(sql.FIND_READER_LOANS, (LATE_FEE_CENTS_PER_DAY, reader_id))
         return cursor.fetchall()
 
 

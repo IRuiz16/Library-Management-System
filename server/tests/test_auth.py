@@ -64,6 +64,11 @@ class Connection:
         self.connection = sqlite3.connect(path)
         self.connection.row_factory = sqlite3.Row
         self.connection.execute('PRAGMA foreign_keys = ON')
+        # Support the MySQL fee expressions while keeping this database isolated.
+        self.connection.create_function('CURDATE', 0, lambda: date.today().isoformat())
+        self.connection.create_function('DATEDIFF', 2,
+            lambda end, start: (date.fromisoformat(str(end)[:10]) - date.fromisoformat(str(start)[:10])).days)
+        self.connection.create_function('GREATEST', -1, max)
 
     def cursor(self, dictionary=True):
         return Cursor(self.connection)
@@ -183,6 +188,39 @@ class AuthTests(unittest.TestCase):
         response = self.client.post('/api/auth/login', json={'email': 'seed@example.com', 'password': 'LibraryDemo2026!'})
         self.assertEqual(response.status_code, 204)
         self.assertTrue(self.query('SELECT password FROM authentication WHERE login_id=50')[0][0].startswith('scrypt$'))
+
+    def test_loan_fees_are_25_cents_per_calendar_day_and_stop_on_return(self):
+        from datetime import timedelta
+        self.register()
+        reader_id = self.client.get('/api/readers/me').json()['reader_id']
+        today = date.today()
+        cases = [
+            (1, today + timedelta(days=2), None, 0, 0),
+            (2, today, None, 0, 0),
+            (3, today - timedelta(days=1), None, 1, 25),
+            (4, today - timedelta(days=4), None, 4, 100),
+            (5, date(2024, 2, 28), date(2024, 3, 2), 3, 75),
+            (6, date(2024, 3, 2), date(2024, 3, 2), 0, 0),
+            (7, date(2024, 3, 2), date(2024, 3, 1), 0, 0),
+            (8, date(2026, 1, 31), date(2026, 2, 2), 2, 50),
+        ]
+        with test_database(self.path) as db:
+            for reserve_id, due, returned, _, _ in cases:
+                db.execute('INSERT INTO reserve VALUES (?, ?, ?, ?, ?, ?)',
+                    (reserve_id, reader_id, '1234567890123', '2024-01-01',
+                     due.isoformat(), returned.isoformat() if returned else None))
+        response = self.client.get('/api/readers/me/loans')
+        self.assertEqual(response.status_code, 200)
+        loans = {loan['reserve_id']: loan for loan in response.json()}
+        for reserve_id, _, _, expected_days, expected_cents in cases:
+            with self.subTest(reserve_id=reserve_id):
+                self.assertEqual(loans[reserve_id]['days_overdue'], expected_days)
+                self.assertEqual(loans[reserve_id]['late_fee_cents'], expected_cents)
+        self.assertEqual(sum(loan['late_fee_cents'] for loan in loans.values()), 250)
+
+        # Another reader must not see this reader's loans or fees.
+        self.register('second@example.com', name='Second Reader')
+        self.assertEqual(self.client.get('/api/readers/me/loans').json(), [])
 
     def test_invalid_input_and_unknown_credentials(self):
         for changes in ({'password': 'short'}, {'email': 'invalid'}, {'name': '   '}, {'name': 'x' * 81}, {'reader_id': 1}):
