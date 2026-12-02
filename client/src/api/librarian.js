@@ -66,3 +66,9 @@ export function getAvailableCopies(ISBN, signal) {
     { signal },
   )
 }
+
+export function searchLibrarianHolds(query, signal) {
+  return request(`/librarian/holds/active?q=${encodeURIComponent(query)}`, {
+    signal,
+  })
+}

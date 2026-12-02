@@ -145,3 +145,8 @@ def return_book(reserve_id: int, request: Request):
 def available_copies(request: Request, ISBN: str):
     check_librarian(request)
     return librarian_controller.get_available_copies(ISBN)
+
+@router.get("/holds/active")
+def active_holds(request: Request, q: str = Query(default="")):
+    check_librarian(request)
+    return librarian_controller.search_active_holds(q.strip())

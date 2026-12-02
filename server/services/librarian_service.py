@@ -413,6 +413,18 @@ def checkout_book(reader_id, copy_id, staff_id):
 
         reserve_id = cursor.lastrowid
 
+        # Mark this reader's matching hold as fulfilled
+        cursor.execute(
+            """
+            UPDATE book_holds
+            SET status = 'FULFILLED'
+            WHERE reader_id = %s
+              AND ISBN = %s
+              AND status = 'WAITING'
+            """,
+            (reader_id, copy["ISBN"])
+        )
+
         conn.commit()
 
         return {
@@ -482,3 +494,31 @@ def return_book(reserve_id):
     finally:
         cursor.close()
         conn.close()
+
+def search_active_holds(search=""):
+    query = """
+        SELECT
+            h.hold_id,
+            h.reader_id,
+            rd.name AS readerName,
+            rd.email AS readerEmail,
+            h.ISBN,
+            b.title,
+            h.created_at,
+            h.status
+        FROM book_holds h
+        JOIN readers rd ON h.reader_id = rd.reader_id
+        JOIN books b ON h.ISBN = b.ISBN
+        WHERE h.status = 'WAITING'
+          AND (
+              b.title LIKE %s
+              OR rd.name LIKE %s
+              OR rd.email LIKE %s
+              OR h.ISBN LIKE %s
+              OR CAST(h.reader_id AS CHAR) LIKE %s
+          )
+        ORDER BY h.created_at ASC, h.hold_id ASC
+    """
+
+    value = f"%{search}%"
+    return run_query(query, (value, value, value, value, value))

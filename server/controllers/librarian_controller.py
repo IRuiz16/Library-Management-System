@@ -53,3 +53,6 @@ def return_book(loan_id):
 
 def get_available_copies(ISBN):
     return librarian_service.get_available_copies(ISBN)
+
+def search_active_holds(query):
+    return librarian_service.search_active_holds(query)

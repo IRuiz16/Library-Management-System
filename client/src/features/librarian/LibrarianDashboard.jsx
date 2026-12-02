@@ -4,6 +4,7 @@ import {
   getLibrarianDashboard,
   searchLibrarianLoans,
   searchLibrarianMembers,
+  searchLibrarianHolds
 } from '../../api/librarian.js'
 import { daysUntil } from '../../utils/dates.js'
 import Brand from '../../components/Brand.jsx'
@@ -15,6 +16,7 @@ import LibrarianOverview from './LibrarianOverview.jsx'
 import LibrarianLoans from './LibrarianLoans.jsx'
 import LibrarianMembers from './LibrarianMembers.jsx'
 import StaffManagement from './LibrarianManagement.jsx'
+import LibrarianHolds from './LibrarianHolds.jsx'
 
 export default function LibrarianDashboard({ account, demo, onLogout }) {
   const [library, setLibrary] = useState(account)
@@ -26,6 +28,7 @@ export default function LibrarianDashboard({ account, demo, onLogout }) {
     catalog: account.catalog || [],
     loans: account.loans || [],
     readers: account.readers || [],
+    holds: account.holds || [],
   })
 
   const { librarian, stats = {}, catalog = [], loans = [], readers = [] } = library
@@ -47,6 +50,10 @@ export default function LibrarianDashboard({ account, demo, onLogout }) {
           results = await searchLibrarianLoans(query, controller.signal)
           if (!controller.signal.aborted)
             setSearchResults((previous) => ({ ...previous, loans: results }))
+        } else if (page === 'Active Holds') {
+          results = await searchLibrarianHolds(query, controller.signal)
+            if (!controller.signal.aborted)
+              setSearchResults((previous) => ({ ...previous, holds: results }))
         } else if (page === 'Members') {
           results = await searchLibrarianMembers(query, controller.signal)
           if (!controller.signal.aborted)
@@ -80,7 +87,13 @@ export default function LibrarianDashboard({ account, demo, onLogout }) {
         `${reader.name} ${reader.email} ${reader.reader_id}`.toLowerCase().includes(value),
       )
     : searchResults.readers
-
+  const filteredHolds = demo
+    ? (library.holds || []).filter((hold) =>
+        `${hold.title} ${hold.readerName} ${hold.reader_id} ${hold.ISBN}`
+          .toLowerCase()
+          .includes(value),
+      )
+    : searchResults.holds
   async function logout() {
     setLogoutBusy(true)
     setError('')
@@ -119,7 +132,7 @@ export default function LibrarianDashboard({ account, demo, onLogout }) {
         <Brand />
         <p className="nav-label">LIBRARIAN DESK</p>
         <nav aria-label="Librarian navigation">
-          {['Overview', 'Catalog', 'Active Loans', 'Members', 'Staff'].map((item, index) => (
+          {['Overview', 'Catalog', 'Active Loans', 'Active Holds', 'Members', 'Staff'].map((item, index) => (
             <button
               key={item}
               className={page === item ? 'nav-item selected' : 'nav-item'}
@@ -127,7 +140,7 @@ export default function LibrarianDashboard({ account, demo, onLogout }) {
               aria-current={page === item ? 'page' : undefined}
             >
               <span className="nav-symbol" aria-hidden="true">
-                {['▦', '📚', '◷', '👤', '♙'][index]}
+                {['▦', '📚', '◷', '▤', '👤', '♙'][index]}
               </span>
               {item}
               {page === item && <span className="nav-dot" />}
@@ -186,12 +199,16 @@ export default function LibrarianDashboard({ account, demo, onLogout }) {
               <h1>
                 {page === 'Overview'
                   ? `Welcome back, ${librarian.name.split(' ')[0]}.`
-                  : page === 'Catalog'
+                    : page === 'Catalog'
                     ? 'Library Catalog'
                     : page === 'Active Loans'
                       ? 'Circulation & Loans'
-                      : 'Registered Members'}
-              </h1>
+                      : page === 'Active Holds'
+                        ? 'Active Holds'
+                        : page === 'Members'
+                          ? 'Registered Members'
+                          : 'Staff Management'}
+                </h1>
               <p className="muted">
                 {page === 'Overview'
                   ? 'Branch inventory and active reader checkouts at a glance.'
@@ -199,7 +216,9 @@ export default function LibrarianDashboard({ account, demo, onLogout }) {
                     ? 'Search and inspect branch book inventory and available copies.'
                     : page === 'Active Loans'
                       ? 'Monitor active checkouts, due dates, and overdue books.'
-                      : 'View registered library members and their active borrowing status.'}
+                      : page === 'Active Holds'
+                        ? 'Manage and monitor active holds.'
+                        : 'View registered library members and their active borrowing status.'}
               </p>
             </div>
             <span className="reader-tag">LIBRARIAN PORTAL</span>
@@ -229,6 +248,10 @@ export default function LibrarianDashboard({ account, demo, onLogout }) {
 
           {page === 'Active Loans' && (
             <LibrarianLoans query={query} setQuery={setQuery} filteredLoans={filteredLoans} readers={readers} catalog={catalog} demo={demo} onChanged={refreshLibrary} />
+          )}
+
+          {page === 'Active Holds' && (
+          <LibrarianHolds query={query} setQuery={setQuery} filteredHolds={filteredHolds} />
           )}
 
           {page === 'Members' && (
