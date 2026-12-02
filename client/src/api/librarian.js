@@ -47,3 +47,22 @@ export function searchLibrarianLoans(query, signal) {
 export function searchLibrarianMembers(query, signal) {
   return request(`/librarian/search/members?q=${encodeURIComponent(query)}`, { signal })
 }
+
+export function checkoutBook(readerId, copyId, signal) {
+  return request('/librarian/loans/checkout', {
+    method: 'POST',
+    body: JSON.stringify({ reader_id: readerId, copy_id: copyId, }),
+    signal,
+  })
+}
+
+export function returnBook(reserveId, signal) {
+  return request(`/librarian/loans/${reserveId}/return`, { method: 'POST', signal, })
+}
+
+export function getAvailableCopies(ISBN, signal) {
+  return request(
+    `/librarian/copies/available?ISBN=${encodeURIComponent(ISBN)}`,
+    { signal },
+  )
+}

@@ -15,6 +15,10 @@ class StaffCreateRequest(BaseModel):
     email: str
     password: str
 
+class CheckoutRequest(BaseModel):
+    reader_id: int
+    copy_id: int
+
 @router.post("/login")
 def librarian_login(data: LoginRequest, request: Request):
     librarian = librarian_controller.login(
@@ -112,3 +116,32 @@ def create_staff(data: StaffCreateRequest, request: Request):
 def staff_activity(request: Request):
     check_librarian(request)
     return librarian_controller.get_staff_activity()
+
+@router.post("/loans/checkout")
+def checkout_book(data: CheckoutRequest, request: Request):
+    check_librarian(request)
+
+    staff_id = request.session["librarian_staff_id"]
+
+    try:
+        return librarian_controller.checkout_book(
+            data.reader_id,
+            data.copy_id,
+            staff_id
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+@router.post("/loans/{reserve_id}/return")
+def return_book(reserve_id: int, request: Request):
+    check_librarian(request)
+
+    try:
+        return librarian_controller.return_book(reserve_id)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+@router.get("/copies/available")
+def available_copies(request: Request, ISBN: str):
+    check_librarian(request)
+    return librarian_controller.get_available_copies(ISBN)

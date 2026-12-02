@@ -40,6 +40,26 @@ def get_catalog():
     """
     return run_query(query)
 
+def get_available_copies(ISBN):
+    query = """
+        SELECT
+            bc.copy_id,
+            bc.ISBN,
+            bc.shelf_location,
+            bc.copy_condition
+        FROM book_copies bc
+        WHERE bc.ISBN = %s
+          AND bc.copy_condition != 'REPAIR'
+          AND NOT EXISTS (
+              SELECT 1
+              FROM reserve r
+              WHERE r.copy_id = bc.copy_id
+                AND r.return_date IS NULL
+          )
+        ORDER BY bc.copy_id
+    """
+    return run_query(query, (ISBN,))
+
 def search_catalog(search):
     query = """
         SELECT
@@ -323,3 +343,142 @@ def authenticate_librarian(identifier, password):
         (identifier, identifier, password),
         fetch_one=True
     )
+
+def checkout_book(reader_id, copy_id, staff_id):
+    conn = connect_db()
+    cursor = conn.cursor(dictionary=True)
+
+    try:
+        # Verify the reader exists
+        cursor.execute(
+            "SELECT reader_id FROM readers WHERE reader_id = %s",
+            (reader_id,)
+        )
+
+        if not cursor.fetchone():
+            raise ValueError("Reader not found.")
+
+        # Lock the copy while checking it out
+        cursor.execute(
+            """
+            SELECT copy_id, ISBN, copy_condition
+            FROM book_copies
+            WHERE copy_id = %s
+            FOR UPDATE
+            """,
+            (copy_id,)
+        )
+
+        copy = cursor.fetchone()
+
+        if not copy:
+            raise ValueError("Book copy not found.")
+
+        if copy["copy_condition"] == "REPAIR":
+            raise ValueError("This book copy is under repair.")
+
+        # Check whether this copy is already checked out
+        cursor.execute(
+            """
+            SELECT reserve_id
+            FROM reserve
+            WHERE copy_id = %s
+              AND return_date IS NULL
+            """,
+            (copy_id,)
+        )
+
+        if cursor.fetchone():
+            raise ValueError("This book copy is already checked out.")
+
+        # Create the loan with a 14-day due date
+        cursor.execute(
+            """
+            INSERT INTO reserve (
+                reader_id,
+                ISBN,
+                copy_id,
+                staff_id,
+                reserve_date,
+                due_date
+            )
+            VALUES (
+                %s, %s, %s, %s,
+                CURDATE(),
+                DATE_ADD(CURDATE(), INTERVAL 14 DAY)
+            )
+            """,
+            (reader_id, copy["ISBN"], copy_id, staff_id)
+        )
+
+        reserve_id = cursor.lastrowid
+
+        conn.commit()
+
+        return {
+            "message": "Book checked out successfully.",
+            "reserve_id": reserve_id,
+            "reader_id": reader_id,
+            "copy_id": copy_id,
+            "reserve_date": "Today",
+            "due_date": "14 days from today"
+        }
+
+    except Exception:
+        conn.rollback()
+        raise
+
+    finally:
+        cursor.close()
+        conn.close()
+
+def return_book(reserve_id):
+    conn = connect_db()
+    cursor = conn.cursor(dictionary=True)
+
+    try:
+        # Find and lock the active loan
+        cursor.execute(
+            """
+            SELECT reserve_id, reader_id, copy_id
+            FROM reserve
+            WHERE reserve_id = %s
+              AND return_date IS NULL
+            FOR UPDATE
+            """,
+            (reserve_id,)
+        )
+
+        loan = cursor.fetchone()
+
+        if not loan:
+            raise ValueError(
+                "Active loan not found. The book may already be returned."
+            )
+
+        # Mark the book as returned
+        cursor.execute(
+            """
+            UPDATE reserve
+            SET return_date = CURDATE()
+            WHERE reserve_id = %s
+            """,
+            (reserve_id,)
+        )
+
+        conn.commit()
+
+        return {
+            "message": "Book returned successfully.",
+            "reserve_id": reserve_id,
+            "reader_id": loan["reader_id"],
+            "copy_id": loan["copy_id"]
+        }
+
+    except Exception:
+        conn.rollback()
+        raise
+
+    finally:
+        cursor.close()
+        conn.close()

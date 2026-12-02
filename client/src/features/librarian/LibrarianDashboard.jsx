@@ -99,6 +99,7 @@ export default function LibrarianDashboard({ account, demo, onLogout }) {
     try {
       const updated = await getLibrarianDashboard(AbortSignal.timeout(15000))
       setLibrary(updated)
+      setSearchResults((previous) => ({ ...previous, loans: updated.loans || [], readers: updated.readers || [] }))
     } catch {
       setError(
         'Your changes were saved, but dashboard totals could not be refreshed. Reload the page to update them.',
@@ -227,7 +228,7 @@ export default function LibrarianDashboard({ account, demo, onLogout }) {
           )}
 
           {page === 'Active Loans' && (
-            <LibrarianLoans query={query} setQuery={setQuery} filteredLoans={filteredLoans} />
+            <LibrarianLoans query={query} setQuery={setQuery} filteredLoans={filteredLoans} readers={readers} catalog={catalog} demo={demo} onChanged={refreshLibrary} />
           )}
 
           {page === 'Members' && (
