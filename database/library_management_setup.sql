@@ -40,6 +40,17 @@ CREATE TABLE readers (
         ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
+-- Simulation credits only; no card or billing information is stored.
+CREATE TABLE IF NOT EXISTS demo_fine_payments (
+    reader_id INT NOT NULL,
+    payment_id CHAR(36) NOT NULL,
+    amount_cents INT UNSIGNED NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (reader_id, payment_id),
+    FOREIGN KEY (reader_id) REFERENCES readers(reader_id) ON DELETE CASCADE,
+    CONSTRAINT chk_demo_payment_positive CHECK (amount_cents > 0)
+) ENGINE=InnoDB;
+
 CREATE TABLE books (
   ISBN CHAR(13) PRIMARY KEY,
   auth_id INT NOT NULL,
@@ -99,7 +110,7 @@ CREATE TABLE IF NOT EXISTS book_holds (
     hold_id INT PRIMARY KEY AUTO_INCREMENT,
     reader_id INT NOT NULL,
     ISBN CHAR(13) NOT NULL,
-    status ENUM('WAITING', 'CANCELLED') NOT NULL DEFAULT 'WAITING',
+    status ENUM('WAITING', 'CANCELLED', 'FULFILLED') NOT NULL DEFAULT 'WAITING',
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     -- Keep reader_id out of the generated expression: its FK uses ON DELETE CASCADE.
     active_hold TINYINT GENERATED ALWAYS AS

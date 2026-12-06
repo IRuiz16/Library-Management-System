@@ -51,6 +51,7 @@ cannot be deleted; titles referenced by copies, loans, reports, or holds are ret
 Readers can place holds on unavailable titles through:
 
 - `GET /api/readers/me/holds`: list the reader's waiting holds and queue positions.
+- `GET /api/readers/me/holds?include_history=true`: include cancelled and fulfilled holds for the reader's Books history, with author names. Closed holds have no queue position.
 - `POST /api/readers/me/holds`: accept `{ "ISBN": "9780141439518" }` and return a new waiting hold.
 - `DELETE /api/readers/me/holds/{hold_id}`: cancel an owned hold, preserving its history.
 
@@ -65,6 +66,46 @@ The additive `database/book_holds.sql` migration is checked and applied at start
 only when `book_holds` is missing. The main database setup script includes the same
 table for new installations. Restart the API after updating to initialize it.
 Catalog loading remains independent of hold loading.
+
+Librarians can view waiting holds at `GET /api/librarian/holds/active`,
+list available copies at `GET /api/librarian/copies/available?ISBN=...`,
+check out a copy with `POST /api/librarian/loans/checkout`
+(`reader_id`, `copy_id`), and return it with
+`POST /api/librarian/loans/{reserve_id}/return`. Checkout creates a 14-day loan
+and marks only that reader's waiting hold for the same title as `FULFILLED`
+in the same transaction. Adding or returning a copy leaves holds waiting.
+Holds remain in history, and fulfillment removes them from active lists.
+
+For an existing database, run `database/fulfill_book_holds.sql` in MySQL
+Workbench before using checkout. Startup only creates missing tables; it does
+not update an existing status enum. Both setup scripts include `FULFILLED`
+for new databases. Copy allocation remains a librarian decision; checkout
+does not enforce hold queue priority.
+
+Overdue returns assess **$0.25 per day** after the due date. Fines are derived
+from committed `reserve.due_date` and `reserve.return_date` values in integer
+cents, including existing returned loan history. Unreturned loans have no
+assessed fine yet; returns on or before the due date have no fine. The return response includes
+`fine_cents` for that loan and `fine_balance_cents` for its reader.
+`GET /api/readers/me` also includes `fine_balance_cents`, `hold_blocked`,
+`daily_fine_cents`, and `hold_limit_cents`. Balances of 500 cents or more
+block new hold requests with 403; balances below 500 cents are allowed. Existing holds
+and cancellation remain available. Reader locks serialize hold eligibility
+checks with fine assessment during return.
+
+Online fee payment is simulated. `POST /api/readers/me/fines/demo-payment`
+accepts only `amount_cents` (a positive integer matching the outstanding balance)
+and `payment_id` (a UUID used to safely retry). A reader lock serializes payments
+with returns and hold eligibility checks. The credit is committed atomically;
+reusing the same reference cannot apply it twice. New fines after payment still
+count toward the balance. The response includes the credited amount, remaining
+balance, and updated hold eligibility. No payment gateway is used or real money charged.
+
+Restart the API to create `demo_fine_payments` automatically if it is missing,
+or run `database/demo_fine_payments.sql` in Workbench. The main setup script also
+includes it. This table stores only reader IDs, payment references, amounts, and
+timestamps; fictional card and billing fields are read-only and never sent to
+the server. Extra payment input fields are rejected.
 
 Run isolated backend tests from the repository root:
 

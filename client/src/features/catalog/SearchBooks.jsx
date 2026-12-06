@@ -3,23 +3,18 @@ import Cover from '../../components/BookCover.jsx'
 import Availability from './BookAvailability.jsx'
 import BookDialog from './BookDetailsDialog.jsx'
 import HoldButton from './HoldButton.jsx'
-import useCatalog from './useCatalog.js'
 import { matchesBook } from '../../utils/catalog.js'
 
-export default function SearchBooks({ demo, visible }) {
-  const {
-    books,
-    holds,
-    holdsReady,
-    loading,
-    pending,
-    error,
-    notice,
-    isHeld,
-    placeHold,
-    cancel,
-    reload,
-  } = useCatalog({ demo, visible })
+export default function SearchBooks({
+  demo,
+  visible,
+  catalog,
+  onViewBooks,
+  onViewProfile,
+  reader,
+}) {
+  const { books, holds, holdsReady, loading, pending, error, notice, isHeld, placeHold, reload } =
+    catalog
   const [query, setQuery] = useState('')
   const [field, setField] = useState('all')
   const [availability, setAvailability] = useState('all')
@@ -32,6 +27,14 @@ export default function SearchBooks({ demo, visible }) {
   )
   return (
     <section hidden={!visible} aria-label="Search the library catalog">
+      {reader.hold_blocked && (
+        <p className="catalog-notice" role="status">
+          New holds are unavailable while your fines are $5.00 or more.{' '}
+          <button className="text-button" onClick={onViewProfile}>
+            View fees
+          </button>
+        </p>
+      )}
       <div className="history-panel catalog-tools">
         <div className="history-tools">
           <label className="search-label" htmlFor="catalog-query">
@@ -132,6 +135,7 @@ export default function SearchBooks({ demo, visible }) {
                       pending={pending}
                       isHeld={isHeld(book)}
                       onPlaceHold={placeHold}
+                      holdBlocked={reader.hold_blocked}
                     />
                   }
                 </div>
@@ -157,31 +161,12 @@ export default function SearchBooks({ demo, visible }) {
         </>
       )}
       {holds.some((hold) => hold.status === 'WAITING') && (
-        <section className="history-panel my-reservations">
-          <h2>Your holds</h2>
-          <p className="muted">Waiting for an available copy. A hold does not check out a book.</p>
-          <ul>
-            {holds
-              .filter((hold) => hold.status === 'WAITING')
-              .map((hold) => (
-                <li key={hold.hold_id}>
-                  <strong>
-                    {hold.title ||
-                      books.find((book) => book.ISBN === hold.ISBN)?.title ||
-                      hold.ISBN}
-                  </strong>
-                  <span className="badge soon">Queue position {hold.queue_position}</span>
-                  <button
-                    className="text-button"
-                    disabled={Boolean(pending)}
-                    onClick={() => cancel(hold)}
-                  >
-                    {pending === `cancel-${hold.hold_id}` ? 'Cancelling...' : 'Cancel hold'}
-                  </button>
-                </li>
-              ))}
-          </ul>
-        </section>
+        <p className="catalog-notice">
+          Your holds are waiting for an available copy.{' '}
+          <button className="text-button" onClick={onViewBooks}>
+            View your books
+          </button>
+        </p>
       )}
       {selected && visible && (
         <BookDialog book={selected} onClose={() => setSelected(null)}>
@@ -192,6 +177,7 @@ export default function SearchBooks({ demo, visible }) {
               pending={pending}
               isHeld={isHeld(selected)}
               onPlaceHold={placeHold}
+              holdBlocked={reader.hold_blocked}
             />
           }
           {notice && (

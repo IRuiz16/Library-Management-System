@@ -41,6 +41,9 @@ class LibrarianTests(unittest.TestCase):
                 CREATE TABLE book_copies (copy_id INTEGER PRIMARY KEY, ISBN TEXT, shelf_location TEXT, copy_condition TEXT);
                 CREATE TABLE reserve (reserve_id INTEGER PRIMARY KEY, reader_id INTEGER, ISBN TEXT,
                     copy_id INTEGER, staff_id INTEGER, reserve_date TEXT, due_date TEXT, return_date TEXT);
+                CREATE TABLE demo_fine_payments (reader_id INTEGER REFERENCES readers(reader_id),
+                    payment_id TEXT, amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+                    PRIMARY KEY (reader_id, payment_id));
                 CREATE TABLE book_holds (hold_id INTEGER PRIMARY KEY AUTOINCREMENT,
                     reader_id INTEGER NOT NULL REFERENCES readers(reader_id) ON DELETE CASCADE, ISBN TEXT NOT NULL REFERENCES books(ISBN),
                     status TEXT NOT NULL DEFAULT 'WAITING', created_at TEXT DEFAULT CURRENT_TIMESTAMP,

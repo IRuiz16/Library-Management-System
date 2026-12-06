@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from services import auth_service
+from services.fine_service import reader_fines
 
 router = APIRouter()
 COOKIE_NAME = 'chapter_session'
@@ -79,7 +80,7 @@ def logout(request: Request, response: Response):
 
 @router.get('/readers/me')
 def get_profile(reader=Depends(signed_in_reader)):
-    return reader
+    return {**reader, **reader_fines(reader['reader_id'])}
 
 
 @router.get('/readers/me/loans')

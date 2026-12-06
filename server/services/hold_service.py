@@ -4,6 +4,8 @@ from mysql.connector import Error as DatabaseError, IntegrityError
 
 from config.db import database
 from queries import hold_queries as sql
+from queries import fine_queries
+from services.fine_service import reader_fines
 
 
 def initialize_holds():
@@ -21,15 +23,21 @@ def initialize_holds():
         connection.commit()
 
 
-def list_holds(reader_id):
+def list_holds(reader_id, include_history=False):
     with database() as (_, cursor):
-        cursor.execute(sql.LIST_HOLDS, (reader_id,))
+        cursor.execute(sql.LIST_HOLD_HISTORY if include_history else sql.LIST_HOLDS, (reader_id,))
         return cursor.fetchall()
 
 
 def place_hold(reader_id, isbn):
     try:
         with database() as (connection, cursor):
+            # Serialize eligibility checks with returns that assess new fines.
+            cursor.execute(fine_queries.LOCK_READER, (reader_id,))
+            if cursor.fetchone() is None:
+                raise HTTPException(404, 'Reader not found.')
+            if reader_fines(reader_id, cursor)['hold_blocked']:
+                raise HTTPException(403, 'Your outstanding fines are $5.00 or more. New holds are unavailable.')
             # Serialize hold requests for this title before checking availability.
             cursor.execute(sql.LOCK_BOOK, (isbn,))
             if cursor.fetchone() is None:

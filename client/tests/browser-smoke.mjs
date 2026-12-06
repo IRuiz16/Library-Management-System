@@ -76,9 +76,22 @@ try {
     if (book) Object.assign(book, { total_copies: total, available_copies: available })
   }
   let role = null
+  let assessedFineCents = 0
+  let apiRequests = 0
   let holdServiceAvailable = false
   let nextHoldId = 1
   const holds = []
+  const staffHolds = [
+    {
+      hold_id: 100,
+      reader_id: 1001,
+      readerName: 'Alex Morgan',
+      ISBN: '9780141439518',
+      title: 'Pride and Prejudice',
+      created_at: '2026-12-01',
+      status: 'WAITING',
+    },
+  ]
   function send(method, params = {}) {
     const id = ++nextId
     return new Promise((resolve, reject) => {
@@ -87,6 +100,7 @@ try {
     })
   }
   async function respond(event) {
+    apiRequests++
     const path = new URL(event.request.url).pathname.replace(/^\/api/, '')
     let status = 200
     let body
@@ -110,9 +124,28 @@ try {
       role = null
       body = { message: 'Signed out' }
     } else if (path === '/librarian/dashboard' && role === 'librarian') body = librarian
-    else if (path === '/readers/me' && role === 'reader') body = reader.reader
+    else if (path === '/readers/me' && role === 'reader')
+      body = {
+        ...reader.reader,
+        fine_balance_cents: assessedFineCents,
+        hold_blocked: assessedFineCents >= 500,
+        daily_fine_cents: 25,
+        hold_limit_cents: 500,
+      }
     else if (path === '/readers/me/loans' && role === 'reader') body = reader.loans
-    else if (path === '/books') body = catalog
+    else if (path === '/readers/me/fines/demo-payment' && role === 'reader') {
+      const data = JSON.parse(event.request.postData)
+      assert.deepEqual(Object.keys(data).sort(), ['amount_cents', 'payment_id'])
+      assert.equal(data.amount_cents, assessedFineCents)
+      assessedFineCents = 0
+      body = {
+        paid_cents: data.amount_cents,
+        fine_balance_cents: 0,
+        hold_blocked: false,
+        payment_id: data.payment_id,
+        demo: true,
+      }
+    } else if (path === '/books') body = catalog
     else if (path.startsWith('/books/')) {
       body = bookDetails(path.split('/').at(-1))
       if (!body) {
@@ -215,7 +248,10 @@ try {
         status = 404
         body = { detail: 'Not Found' }
       } else if (event.request.method === 'GET')
-        body = holds.filter((hold) => hold.status === 'WAITING')
+        body =
+          new URL(event.request.url).searchParams.get('include_history') === 'true'
+            ? holds
+            : holds.filter((hold) => hold.status === 'WAITING')
       else if (event.request.method === 'DELETE') {
         const hold = holds.find((item) => item.hold_id === Number(path.split('/').at(-1)))
         if (!hold) {
@@ -242,6 +278,8 @@ try {
             hold_id: nextHoldId++,
             ISBN: book.ISBN,
             title: book.title,
+            author: book.author,
+            created_at: '2026-12-05T12:00:00',
             status: 'WAITING',
             queue_position: 1,
           }
@@ -249,6 +287,34 @@ try {
           status = 201
         }
       }
+    } else if (path === '/librarian/holds/active' && role === 'librarian') {
+      const query = new URL(event.request.url).searchParams.get('q').toLowerCase()
+      body = staffHolds.filter(
+        (hold) =>
+          hold.status === 'WAITING' && Object.values(hold).join(' ').toLowerCase().includes(query),
+      )
+    } else if (path === '/librarian/copies/available' && role === 'librarian') {
+      body = [{ copy_id: 500, shelf_location: 'A1', copy_condition: 'GOOD' }]
+    } else if (path === '/librarian/loans/checkout' && role === 'librarian') {
+      const data = JSON.parse(event.request.postData)
+      assert.equal(data.reader_id, 1001)
+      assert.equal(data.copy_id, 500)
+      librarian.loans.push({
+        reserve_id: 500,
+        ISBN: '9780141439518',
+        title: 'Pride and Prejudice',
+        readerName: 'Alex Morgan',
+        readerId: 1001,
+        author: 'Jane Austen',
+        reserve_date: '2026-12-05',
+        due_date: '2026-12-19',
+        return_date: null,
+      })
+      staffHolds[0].status = 'FULFILLED'
+      body = { message: 'Book checked out successfully.', reserve_id: 500 }
+    } else if (path === '/librarian/loans/500/return' && role === 'librarian') {
+      librarian.loans.find((loan) => loan.reserve_id === 500).return_date = '2026-12-06'
+      body = { message: 'Book returned successfully.' }
     } else if (path.startsWith('/librarian/search/') && role === 'librarian') {
       const field = path.endsWith('/catalog')
         ? 'catalog'
@@ -447,25 +513,133 @@ try {
   await fill('catalog-query', 'hobbit')
   await wait(text('1 book found'))
   await click('Place hold')
-  await wait(text('Queue position 1'))
+  await wait(text('Hold placed for The Hobbit'))
   assert.equal(
     await evaluate(
       "[...document.querySelectorAll('button')].some(button => button.textContent === 'On hold' && button.disabled)",
     ),
     true,
   )
-  await click('Loans')
-  await click('Search books')
-  await wait(text('Your holds'))
+  await click('Books')
+  await wait(text('5 records found'))
+  await fill('reader-books-filter', 'holds')
+  await wait(text('1 record found'))
+  await wait(text('Queue position 1'))
+  await fill('reader-books-filter', 'current')
+  await wait(text('3 records found'))
+  await fill('reader-books-filter', 'overdue')
+  await wait(text('1 record found'))
+  assert.equal(
+    await evaluate(
+      "document.querySelector('section[aria-label=\"Your books\"] tbody').textContent.includes('overdue')",
+    ),
+    true,
+  )
+  await fill('reader-books-filter', 'history')
+  await wait(text('1 record found'))
+  await fill('reader-books-filter', 'all')
+  await fill('reader-books-query', '  AUSTEN  ')
+  await wait(text('1 record found'))
+  await fill('reader-books-query', 'no-match')
+  await wait(text('No books match your search.'))
+  await fill('reader-books-query', '')
+  await wait(text('5 records found'))
   await reload()
   await wait(text('Hello, Browser.'))
-  await click('Search books')
-  await wait(text('Your holds'))
+  await click('Books')
+  await fill('reader-books-filter', 'holds')
+  await wait(text('Queue position 1'))
   await click('Cancel hold')
   await wait(text('Your hold has been cancelled.'))
-  await wait("!document.querySelector('.my-reservations')")
+  await wait(text('You have no books on hold.'))
+  await fill('reader-books-filter', 'history')
+  await wait(text('2 records found'))
+  await wait(text('Hold cancelled'))
+  await click('Search books')
+  await wait(text('6 books found'))
+  await click('Books')
+  await fill('reader-books-filter', 'history')
+  await wait(text('Hold cancelled'))
   console.log(
-    'PASS unavailable-book hold placement, duplicate prevention, queue display, refresh persistence, and cancellation',
+    'PASS reader Books filters, search, hold queue, cancellation history, and refresh persistence',
+  )
+  assessedFineCents = 525
+  await click('My profile')
+  await wait(text('Fines: $5.25'))
+  await wait("!document.body.textContent.includes('Updating your balance...')")
+  assert.equal(
+    await evaluate(`(() => {
+    const heading = document.querySelector('.profile-name-and-fines h2').getBoundingClientRect();
+    const balance = document.querySelector('.profile-name-and-fines .badge').getBoundingClientRect();
+    return balance.left > heading.right;
+  })()`),
+    true,
+    'Fine balance appears to the right of the reader name',
+  )
+  await click('Pay fees online (demo)')
+  await wait(text('Online fee payment (demo)'))
+  assert.equal(
+    await evaluate(
+      "[...document.querySelectorAll('.fee-payment-demo input')].every(input => input.readOnly && input.value)",
+    ),
+    true,
+  )
+  const requestsBeforePreview = apiRequests
+  await click('Pay $5.25 (demo)')
+  await wait(text('Demo payment of $5.25 applied.'))
+  assert.equal(
+    apiRequests,
+    requestsBeforePreview + 1,
+    'Payment submits only one simulated credit request',
+  )
+  assert.equal(
+    await evaluate(text('Fines: $0.00')),
+    true,
+    'Simulated payment clears the displayed fine balance',
+  )
+  await send('Emulation.setDeviceMetricsOverride', {
+    width: 390,
+    height: 844,
+    deviceScaleFactor: 1,
+    mobile: false,
+  })
+  assert.equal(
+    await evaluate(
+      "[...document.querySelectorAll('.fee-payment-demo input')].every(input => input.getBoundingClientRect().right <= innerWidth)",
+    ),
+    true,
+  )
+  await send('Emulation.clearDeviceMetricsOverride')
+  await click('Close payment')
+  await reload()
+  await wait(text('Hello, Browser.'))
+  await click('My profile')
+  await wait(text('Fines: $0.00'))
+  await click('Search books')
+  await wait(
+    "[...document.querySelectorAll('.reserve-button')].some(button => !button.disabled && button.textContent === 'Place hold')",
+  )
+  assessedFineCents = 500
+  await click('My profile')
+  await wait(text('Fines: $5.00'))
+  await click('Search books')
+  await wait(text('Holds unavailable: fines $5.00 or more'))
+  assert.equal(
+    await evaluate(
+      "[...document.querySelectorAll('.reserve-button')].every(button => button.disabled)",
+    ),
+    true,
+  )
+  assessedFineCents = 475
+  await click('My profile')
+  await wait(text('Fines: $4.75'))
+  await click('Search books')
+  await wait(
+    "[...document.querySelectorAll('.reserve-button')].some(button => !button.disabled && button.textContent === 'Place hold')",
+  )
+  assessedFineCents = 0
+  console.log(
+    'PASS simulated payment clears fines across refresh and restores hold eligibility; $5 cutoff enforced',
   )
   await logout()
   console.log(
@@ -553,6 +727,28 @@ try {
   await click('Active Loans')
   await wait(text('4 loans found'))
   await verifyPDFExport('Loans')
+  await click('Active Holds')
+  await wait(text('1 active hold found'))
+  await click('Active Loans')
+  await wait("Boolean(document.getElementById('checkout-reader'))")
+  await fill('checkout-reader', '1001')
+  await fill('checkout-book', '9780141439518')
+  await wait("document.querySelectorAll('#checkout-copy option').length === 2")
+  await fill('checkout-copy', '500')
+  await click('Check Out')
+  await wait(text('Book checked out successfully.'))
+  await wait(text('5 loans found'))
+  await click('Active Holds')
+  await wait(text('No active holds found.'))
+  await click('Active Loans')
+  await wait(text('5 loans found'))
+  await evaluate(`(() => {
+    window.confirm = () => true;
+    [...document.querySelectorAll('tbody tr')].at(-1).querySelector('button').click();
+  })()`)
+  await wait(text('Book returned successfully.'))
+  await wait("[...document.querySelectorAll('tbody tr')].at(-1).querySelector('button') === null")
+  console.log('PASS active holds, checkout fulfillment, refreshed loans, and returns')
   await click('Members')
   await wait(text('5 members found'))
   await verifyPDFExport('Members')
@@ -568,6 +764,14 @@ try {
   await logout()
   await click('Explore demo account')
   await wait(text('Hello, Alex.'))
+  const requestsBeforeDemoPayment = apiRequests
+  await click('My profile')
+  await wait(text('Fines: $1.50'))
+  await click('Pay fees online (demo)')
+  await click('Pay $1.50 (demo)')
+  await wait(text('Demo payment of $1.50 applied.'))
+  await wait(text('Fines: $0.00'))
+  assert.equal(apiRequests, requestsBeforeDemoPayment, 'Offline demo payment stays local')
   await click('Search books')
   await wait(text('6 books found'))
   await logout()

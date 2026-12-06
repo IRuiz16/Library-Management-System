@@ -1,8 +1,8 @@
 from services import hold_service
 
 
-def list_holds(reader_id):
-    return hold_service.list_holds(reader_id)
+def list_holds(reader_id, include_history=False):
+    return hold_service.list_holds(reader_id, include_history)
 
 
 def place_hold(reader_id, data):

@@ -15,6 +15,7 @@ from config.db import connect_db  # Loads server/.env before reading settings.
 from routes.api import router as api_router
 from services.auth_service import initialize_sessions
 from services.hold_service import initialize_holds
+from services.fine_service import initialize_fine_payments
 
 logger = logging.getLogger(__name__)
 
@@ -23,6 +24,7 @@ logger = logging.getLogger(__name__)
 async def lifespan(app):
     initialize_sessions()
     initialize_holds()
+    initialize_fine_payments()
     yield
 
 

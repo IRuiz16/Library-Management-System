@@ -98,6 +98,29 @@ class HoldTests(unittest.TestCase):
         reader.post('/api/auth/login', json={'email': 'reader@example.com', 'password': 'LibraryTest123!'})
         self.assertEqual(reader.get(self.path_prefix).json(), [hold])
 
+    def test_hold_history_is_opt_in_and_reader_scoped(self):
+        reader, other = self.reader('history@example.com'), self.reader('other@example.com')
+        cancelled = self.place(reader)
+        self.place(other)
+        reader.delete(f"{self.path_prefix}/{cancelled['hold_id']}")
+        fulfilled = self.place(reader)
+        with test_database(self.path) as db:
+            db.execute("UPDATE book_holds SET status = 'FULFILLED' WHERE hold_id = ?",
+                       (fulfilled['hold_id'],))
+        # A stale cancel action must not overwrite a fulfilled hold.
+        self.assertEqual(reader.delete(f"{self.path_prefix}/{fulfilled['hold_id']}").status_code, 204)
+        waiting = self.place(reader)
+        self.assertEqual(reader.get(self.path_prefix).json(), [waiting])
+        history = reader.get(self.path_prefix + '?include_history=true')
+        self.assertEqual(history.status_code, 200, history.text)
+        records = history.json()
+        self.assertEqual([h['hold_id'] for h in records],
+                         [waiting['hold_id'], fulfilled['hold_id'], cancelled['hold_id']])
+        self.assertEqual([h['status'] for h in records], ['WAITING', 'FULFILLED', 'CANCELLED'])
+        self.assertEqual([h['queue_position'] for h in records], [2, None, None])
+        self.assertTrue(all(h['author'] == 'Jane Austen' for h in records))
+        self.assertEqual(self.client.get(self.path_prefix + '?include_history=true').status_code, 401)
+
     def test_failed_commit_rolls_back_placement_and_cancellation(self):
         reader = self.reader()
         class FailingConnection(test_librarian.LibraryConnection):

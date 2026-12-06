@@ -51,7 +51,7 @@ export function createDemoAccount() {
         genre: 'Fantasy',
         reserve_date: daysFromToday(-30),
         due_date: daysFromToday(-16),
-        return_date: daysFromToday(-18),
+        return_date: daysFromToday(-10),
         color: 'gold',
       },
     ],

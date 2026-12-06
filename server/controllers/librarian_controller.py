@@ -41,3 +41,18 @@ def get_staff():
 
 def get_staff_activity():
     return librarian_service.get_staff_audit()
+
+def checkout_book(reader_id, copy_id, staff_id):
+    return librarian_service.checkout_book(reader_id, copy_id, staff_id)
+
+
+def return_book(loan_id):
+    return librarian_service.return_book(loan_id)
+
+
+def get_available_copies(ISBN):
+    return librarian_service.get_available_copies(ISBN)
+
+
+def search_active_holds(query):
+    return librarian_service.search_active_holds(query)

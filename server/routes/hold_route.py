@@ -1,4 +1,4 @@
-"""Reader-owned waiting holds, separate from physical-copy loans."""
+"""Reader-owned holds and their history, separate from physical-copy loans."""
 from fastapi import APIRouter, Depends, Path
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -14,8 +14,8 @@ class HoldInput(BaseModel):
 
 
 @router.get('')
-def list_holds(reader=Depends(signed_in_reader)):
-    return hold_controller.list_holds(reader['reader_id'])
+def list_holds(include_history: bool = False, reader=Depends(signed_in_reader)):
+    return hold_controller.list_holds(reader['reader_id'], include_history)
 
 
 @router.post('', status_code=201)

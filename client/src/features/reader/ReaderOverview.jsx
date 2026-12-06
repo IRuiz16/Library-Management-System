@@ -3,7 +3,7 @@ import BookCover from '../../components/BookCover.jsx'
 import Status from '../../components/LoanStatus.jsx'
 import { formatDate } from '../../utils/dates.js'
 
-export default function ReaderOverview({ active, overdue, returned, sortedActive, onViewLoans }) {
+export default function ReaderOverview({ active, overdue, returned, sortedActive, onViewBooks }) {
   return (
     <>
       <div className="stats-grid">
@@ -39,8 +39,8 @@ export default function ReaderOverview({ active, overdue, returned, sortedActive
               return {overdue.length === 1 ? 'it' : 'them'} to your librarian.
             </p>
           </div>
-          <button className="text-button" onClick={onViewLoans}>
-            View loans →
+          <button className="text-button" onClick={onViewBooks}>
+            View books →
           </button>
         </div>
       )}
@@ -52,8 +52,8 @@ export default function ReaderOverview({ active, overdue, returned, sortedActive
             </h2>
             <p className="muted">Your current checkouts, ordered by due date.</p>
           </div>
-          <button className="text-button" onClick={onViewLoans}>
-            View loans ↗
+          <button className="text-button" onClick={onViewBooks}>
+            View books ↗
           </button>
         </div>
         <div className="books-grid">

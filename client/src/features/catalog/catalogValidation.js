@@ -21,10 +21,10 @@ export function validHolds(value) {
       (hold) =>
         hold &&
         typeof hold.ISBN === 'string' &&
-        hold.status === 'WAITING' &&
+        ['WAITING', 'CANCELLED', 'FULFILLED'].includes(hold.status) &&
         hold.hold_id != null &&
-        Number.isInteger(hold.queue_position) &&
-        hold.queue_position > 0,
+        (hold.status !== 'WAITING' ||
+          (Number.isInteger(hold.queue_position) && hold.queue_position > 0)),
     )
   )
 }

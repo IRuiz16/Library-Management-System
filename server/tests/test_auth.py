@@ -92,6 +92,9 @@ class AuthTests(unittest.TestCase):
                 CREATE TABLE books (ISBN TEXT PRIMARY KEY, title TEXT, auth_id INTEGER REFERENCES authors(auth_id), genre TEXT);
                 CREATE TABLE reserve (reserve_id INTEGER PRIMARY KEY, reader_id INTEGER REFERENCES readers(reader_id), ISBN TEXT REFERENCES books(ISBN),
                     reserve_date TEXT, due_date TEXT, return_date TEXT);
+                CREATE TABLE demo_fine_payments (reader_id INTEGER REFERENCES readers(reader_id),
+                    payment_id TEXT, amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+                    PRIMARY KEY (reader_id, payment_id));
                 INSERT INTO authors VALUES (1, 'Test Author');
                 INSERT INTO books VALUES ('1234567890123', 'Test Book', 1, 'Fiction');
             ''')

@@ -6,23 +6,34 @@ import DashboardHeader from '../../components/DashboardHeader.jsx'
 import LogoutButton from '../../components/LogoutButton.jsx'
 import SearchBooks from '../catalog/SearchBooks.jsx'
 import ReaderOverview from './ReaderOverview.jsx'
-import ReaderLoans from './ReaderLoans.jsx'
+import ReaderBooks from './ReaderBooks.jsx'
 import ReaderProfile from './ReaderProfile.jsx'
+import useCatalog from '../catalog/useCatalog.js'
+import useReaderAccount from './useReaderAccount.js'
 
 export default function ReaderDashboard({ account, demo, onLogout }) {
   const [page, setPage] = useState('Overview')
-  const [query, setQuery] = useState('')
-  const [showHistory, setShowHistory] = useState(false)
   const [logoutBusy, setLogoutBusy] = useState(false)
   const [error, setError] = useState('')
-  const { reader, loans } = account
+  const {
+    reader,
+    loans,
+    loading: loanLoading,
+    error: loanError,
+    reload: reloadLoans,
+    payFines,
+  } = useReaderAccount(account, { demo, refreshKey: page })
+  const catalog = useCatalog({
+    demo,
+    visible: page === 'Search books' || page === 'Books',
+    refreshKey: page,
+    loadCatalog: page === 'Search books',
+    holdBlocked: reader.hold_blocked,
+  })
   const active = loans.filter((loan) => !loan.return_date)
   const overdue = active.filter((loan) => daysUntil(loan.due_date) < 0)
   const returned = loans.filter((loan) => loan.return_date)
   const sortedActive = [...active].sort((a, b) => a.due_date.localeCompare(b.due_date))
-  const matches = (showHistory ? loans : sortedActive).filter((loan) =>
-    `${loan.title} ${loan.author} ${loan.ISBN}`.toLowerCase().includes(query.toLowerCase()),
-  )
   async function logout() {
     setLogoutBusy(true)
     setError('')
@@ -40,7 +51,7 @@ export default function ReaderDashboard({ account, demo, onLogout }) {
         <Brand />
         <p className="nav-label">MY LIBRARY</p>
         <nav aria-label="Main navigation">
-          {['Overview', 'Search books', 'Loans', 'My profile'].map((item, index) => (
+          {['Overview', 'Search books', 'Books', 'My profile'].map((item, index) => (
             <button
               key={item}
               className={page === item ? 'nav-item selected' : 'nav-item'}
@@ -98,8 +109,8 @@ export default function ReaderDashboard({ account, demo, onLogout }) {
                   ? `Hello, ${reader.name.split(' ')[0]}.`
                   : page === 'Search books'
                     ? 'Your next great read.'
-                    : page === 'Loans'
-                      ? 'Your loans.'
+                    : page === 'Books'
+                      ? 'Your books.'
                       : 'Your library profile.'}
               </h1>
               <p className="muted">
@@ -107,10 +118,8 @@ export default function ReaderDashboard({ account, demo, onLogout }) {
                   ? 'A new day, another chapter. Here’s your library at a glance.'
                   : page === 'Search books'
                     ? 'Search the collection, check availability, and place holds on unavailable books.'
-                    : page === 'Loans'
-                      ? showHistory
-                        ? 'Current and past checkouts, all in one place.'
-                        : 'Your current checkouts and due dates. Show history to include returned books.'
+                    : page === 'Books'
+                      ? 'Your loans, holds, and reading history, all in one place.'
                       : 'The details associated with your reader account.'}
               </p>
             </div>
@@ -122,23 +131,35 @@ export default function ReaderDashboard({ account, demo, onLogout }) {
               overdue={overdue}
               returned={returned}
               sortedActive={sortedActive}
-              onViewLoans={() => {
-                setPage('Loans')
-                setShowHistory(false)
-              }}
+              onViewBooks={() => setPage('Books')}
             />
           )}
-          {page === 'Loans' && (
-            <ReaderLoans
-              query={query}
-              setQuery={setQuery}
-              showHistory={showHistory}
-              setShowHistory={setShowHistory}
-              matches={matches}
+          {page === 'Books' && (
+            <ReaderBooks
+              loans={loans}
+              catalog={catalog}
+              loanLoading={loanLoading}
+              loanError={loanError}
+              onReloadLoans={reloadLoans}
             />
           )}
-          {page === 'My profile' && <ReaderProfile reader={reader} />}
-          <SearchBooks demo={demo} visible={page === 'Search books'} />
+          {page === 'My profile' && (
+            <ReaderProfile
+              reader={reader}
+              loading={loanLoading}
+              error={loanError}
+              onReload={reloadLoans}
+              onPay={payFines}
+            />
+          )}
+          <SearchBooks
+            catalog={catalog}
+            visible={page === 'Search books'}
+            demo={demo}
+            onViewBooks={() => setPage('Books')}
+            onViewProfile={() => setPage('My profile')}
+            reader={reader}
+          />
           <footer className="dashboard-footer">
             <span>CHAPTER / LIBRARY MANAGEMENT SYSTEM</span>
             <span>A place for every reader.</span>

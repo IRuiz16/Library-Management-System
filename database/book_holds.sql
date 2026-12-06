@@ -4,7 +4,7 @@ CREATE TABLE IF NOT EXISTS book_holds (
     hold_id INT PRIMARY KEY AUTO_INCREMENT,
     reader_id INT NOT NULL,
     ISBN CHAR(13) NOT NULL,
-    status ENUM('WAITING', 'CANCELLED') NOT NULL DEFAULT 'WAITING',
+    status ENUM('WAITING', 'CANCELLED', 'FULFILLED') NOT NULL DEFAULT 'WAITING',
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     -- Keep reader_id out of the generated expression: its FK uses ON DELETE CASCADE.
     active_hold TINYINT GENERATED ALWAYS AS
