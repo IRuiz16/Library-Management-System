@@ -1,3 +1,4 @@
+
 import { useState } from 'react'
 import Cover from '../../components/BookCover.jsx'
 import Availability from './BookAvailability.jsx'
@@ -6,32 +7,97 @@ import HoldButton from './HoldButton.jsx'
 import useCatalog from './useCatalog.js'
 import { matchesBook } from '../../utils/catalog.js'
 
-export default function SearchBooks({ demo, visible }) {
-  const {
-    books,
-    holds,
-    holdsReady,
-    loading,
-    pending,
-    error,
-    notice,
-    isHeld,
-    placeHold,
-    cancel,
-    reload,
-  } = useCatalog({ demo, visible })
+export default function SearchBooks({
+  demo,
+  visible,
+  catalog: externalCatalog,
+  onViewBooks,
+  onViewProfile,
+  reader,
+}) {
   const [query, setQuery] = useState('')
   const [field, setField] = useState('all')
   const [availability, setAvailability] = useState('all')
   const [selected, setSelected] = useState(null)
+
+  // Always call the hook, but disable its catalog loading when
+  // the parent already provides a catalog.
+  const internalCatalog = useCatalog({
+    demo,
+    visible,
+    loadCatalog: !externalCatalog,
+    holdBlocked: reader?.hold_blocked ?? false,
+  })
+
+  const catalog = externalCatalog || internalCatalog
+
+  const {
+    books = [],
+    holds = [],
+    holdsReady = false,
+    holdsLoading = false,
+    holdsError = '',
+    loading = false,
+    pending = null,
+    error = '',
+    notice = '',
+    isHeld,
+    placeHold,
+    cancel,
+    reload,
+  } = catalog
+
+  const holdBlocked = reader?.hold_blocked ?? false
+
   const matches = books.filter(
     (book) =>
       matchesBook(book, query, field) &&
       (availability === 'all' ||
-        (availability === 'available' ? book.available_copies > 0 : book.available_copies === 0)),
+        (availability === 'available'
+          ? book.available_copies > 0
+          : book.available_copies === 0)),
   )
+
+  const waitingHolds = holds.filter(
+    (hold) => hold.status === 'WAITING',
+  )
+
+  function clearFilters() {
+    setQuery('')
+    setField('all')
+    setAvailability('all')
+  }
+
+  function renderHoldButton(book) {
+    return (
+      <HoldButton
+        book={book}
+        holdsReady={holdsReady}
+        pending={pending}
+        isHeld={isHeld(book)}
+        onPlaceHold={placeHold}
+        holdBlocked={holdBlocked}
+      />
+    )
+  }
+
   return (
-    <section hidden={!visible} aria-label="Search the library catalog">
+    <section
+      hidden={!visible}
+      aria-label="Search the library catalog"
+    >
+      {holdBlocked && (
+        <p className="catalog-notice" role="status">
+          New holds are unavailable while your fines are $5.00 or more.{' '}
+          <button
+            className="text-button"
+            onClick={onViewProfile}
+          >
+            View fees
+          </button>
+        </p>
+      )}
+
       <div className="history-panel catalog-tools">
         <div className="history-tools">
           <label className="search-label" htmlFor="catalog-query">
@@ -44,6 +110,7 @@ export default function SearchBooks({ demo, visible }) {
               onChange={(event) => setQuery(event.target.value)}
             />
           </label>
+
           <label htmlFor="catalog-field">
             Search by
             <select
@@ -57,6 +124,7 @@ export default function SearchBooks({ demo, visible }) {
               <option value="ISBN">ISBN</option>
             </select>
           </label>
+
           <label htmlFor="catalog-availability">
             Availability
             <select
@@ -71,40 +139,67 @@ export default function SearchBooks({ demo, visible }) {
           </label>
         </div>
       </div>
+
       {loading && (
         <p role="status" className="empty-state">
           Loading the library collection...
         </p>
       )}
+
       {error && (
         <div role="alert" className="error-message">
           {error}{' '}
           {!demo && (
-            <button className="text-button" onClick={reload}>
+            <button
+              className="text-button"
+              onClick={reload}
+            >
               Reload catalog
             </button>
           )}
         </div>
       )}
+
+      {holdsError && (
+        <div role="alert" className="error-message">
+          {holdsError}{' '}
+          <button
+            className="text-button"
+            onClick={reload}
+          >
+            Reload holds
+          </button>
+        </div>
+      )}
+
       {notice && (
         <p role="status" className="catalog-notice">
           {notice}
         </p>
       )}
+
       {!loading && (
         <>
           <div className="section-heading">
             <div>
               <h2>Find your next chapter</h2>
               <p className="result-count" aria-live="polite">
-                {matches.length} {matches.length === 1 ? 'book' : 'books'} found
+                {matches.length}{' '}
+                {matches.length === 1 ? 'book' : 'books'} found
               </p>
             </div>
-            <span className="muted catalog-caption">Select a book to read more</span>
+
+            <span className="muted catalog-caption">
+              Select a book to read more
+            </span>
           </div>
+
           <div className="books-grid catalog-grid">
             {matches.map((book) => (
-              <article className="loan-card catalog-card" key={book.ISBN}>
+              <article
+                className="loan-card catalog-card"
+                key={book.ISBN}
+              >
                 <button
                   className="cover-stage catalog-cover"
                   onClick={() => setSelected(book)}
@@ -112,43 +207,50 @@ export default function SearchBooks({ demo, visible }) {
                 >
                   <Cover book={book} />
                 </button>
+
                 <div className="loan-details">
-                  <span className="genre">{book.genre || 'Library collection'}</span>
+                  <span className="genre">
+                    {book.genre || 'Library collection'}
+                  </span>
+
                   <h3>
-                    <button className="book-title-button" onClick={() => setSelected(book)}>
+                    <button
+                      className="book-title-button"
+                      onClick={() => setSelected(book)}
+                    >
                       {book.title}
                     </button>
                   </h3>
+
                   <p className="muted">{book.author}</p>
-                  <p className="catalog-isbn">ISBN {book.ISBN}</p>
+
+                  <p className="catalog-isbn">
+                    ISBN {book.ISBN}
+                  </p>
+
                   <div className="catalog-stock">
                     <Availability book={book} />
-                    <small>{book.total_copies} total copies</small>
+                    <small>
+                      {book.total_copies} total copies
+                    </small>
                   </div>
-                  {
-                    <HoldButton
-                      book={book}
-                      holdsReady={holdsReady}
-                      pending={pending}
-                      isHeld={isHeld(book)}
-                      onPlaceHold={placeHold}
-                    />
-                  }
+
+                  {renderHoldButton(book)}
                 </div>
               </article>
             ))}
           </div>
+
           {!matches.length && (
             <div className="empty-state">
               <h3>No books found.</h3>
-              <p>Try a different title, author, ISBN, or availability filter.</p>
+              <p>
+                Try a different title, author, ISBN, or availability filter.
+              </p>
+
               <button
                 className="text-button"
-                onClick={() => {
-                  setQuery('')
-                  setField('all')
-                  setAvailability('all')
-                }}
+                onClick={clearFilters}
               >
                 Clear search and filters
               </button>
@@ -156,49 +258,73 @@ export default function SearchBooks({ demo, visible }) {
           )}
         </>
       )}
-      {holds.some((hold) => hold.status === 'WAITING') && (
+
+      {holdsLoading && (
+        <p role="status" className="muted">
+          Loading your holds...
+        </p>
+      )}
+
+      {holdsReady && waitingHolds.length > 0 && (
         <section className="history-panel my-reservations">
           <h2>Your holds</h2>
-          <p className="muted">Waiting for an available copy. A hold does not check out a book.</p>
+
+          <p className="muted">
+            Waiting for an available copy. A hold does not check out a book.
+          </p>
+
           <ul>
-            {holds
-              .filter((hold) => hold.status === 'WAITING')
-              .map((hold) => (
-                <li key={hold.hold_id}>
-                  <strong>
-                    {hold.title ||
-                      books.find((book) => book.ISBN === hold.ISBN)?.title ||
-                      hold.ISBN}
-                  </strong>
-                  <span className="badge soon">Queue position {hold.queue_position}</span>
-                  <button
-                    className="text-button"
-                    disabled={Boolean(pending)}
-                    onClick={() => cancel(hold)}
-                  >
-                    {pending === `cancel-${hold.hold_id}` ? 'Cancelling...' : 'Cancel hold'}
-                  </button>
-                </li>
-              ))}
+            {waitingHolds.map((hold) => (
+              <li key={hold.hold_id}>
+                <strong>
+                  {hold.title ||
+                    books.find(
+                      (book) => book.ISBN === hold.ISBN,
+                    )?.title ||
+                    hold.ISBN}
+                </strong>
+
+                <span className="badge soon">
+                  Queue position {hold.queue_position}
+                </span>
+
+                <button
+                  className="text-button"
+                  disabled={Boolean(pending)}
+                  onClick={() => cancel(hold)}
+                >
+                  {pending === `cancel-${hold.hold_id}`
+                    ? 'Cancelling...'
+                    : 'Cancel hold'}
+                </button>
+              </li>
+            ))}
           </ul>
+
+          {onViewBooks && (
+            <button
+              className="text-button"
+              onClick={onViewBooks}
+            >
+              View your books
+            </button>
+          )}
         </section>
       )}
+
       {selected && visible && (
-        <BookDialog book={selected} onClose={() => setSelected(null)}>
-          {
-            <HoldButton
-              book={selected}
-              holdsReady={holdsReady}
-              pending={pending}
-              isHeld={isHeld(selected)}
-              onPlaceHold={placeHold}
-            />
-          }
+        <BookDialog
+          book={selected}
+          onClose={() => setSelected(null)}
+        >
+          {renderHoldButton(selected)}
+
           {notice && (
             <p role="status" className="catalog-notice">
               {notice}
             </p>
           )}
+
           {error && (
             <p role="alert" className="error-message">
               {error}
