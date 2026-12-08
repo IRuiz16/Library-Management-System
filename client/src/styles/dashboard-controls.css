@@ -1,0 +1,82 @@
+.profile-name-and-fines {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.profile-fees,
+.fee-payment-demo {
+  padding: 20px 0;
+  border-bottom: 1px solid #e5ebdf;
+}
+.payment-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin: 16px 0;
+}
+.fee-payment-demo label {
+  display: block;
+  font-size: 12px;
+}
+.fee-payment-demo input {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  background: #f7f9f2;
+}
+.payment-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+@media (max-width: 600px) {
+  .payment-fields {
+    grid-template-columns: 1fr;
+  }
+}
+
+.history-tools .history-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  white-space: nowrap;
+}
+.history-tools .history-toggle input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: #254e3f;
+  padding: 0;
+  flex-shrink: 0;
+}
+.sidebar-account {
+  flex-wrap: wrap;
+}
+.sidebar-account .signout,
+.topbar-actions .signout {
+  flex-shrink: 0;
+  min-height: 36px;
+  padding: 7px 10px;
+  border: 1px solid #dbe3d4;
+  border-radius: 6px;
+  background: #f4f7f1;
+  color: #2f5944;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.sidebar-account .signout:hover:not(:disabled),
+.topbar-actions .signout:hover:not(:disabled) {
+  background: #e8efdf;
+}
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+@media (max-width: 600px) {
+  .topbar-actions .today {
+    display: none;
+  }
+}
