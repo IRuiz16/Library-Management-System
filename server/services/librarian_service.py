@@ -1,4 +1,5 @@
 
+from mysql.connector import IntegrityError
 from config.db import connect_db
 from queries import fine_queries
 from services.fine_service import calculate_fine_cents, reader_fines
@@ -233,11 +234,70 @@ def get_all_staff():
         SELECT
             s.staff_id,
             s.login_id,
-            s.name
+            s.name,
+            s.email
         FROM staff s
         ORDER BY s.name
     """
     return run_query(query)
+
+def create_staff(name, email, password):
+    conn = connect_db()
+    cursor = conn.cursor(dictionary=True)
+
+    try:
+        # Check if email already exists
+        cursor.execute(
+            "SELECT staff_id FROM staff WHERE email = %s",
+            (email,)
+        )
+
+        if cursor.fetchone():
+            raise ValueError("A staff account with this email already exists.")
+
+        # Create authentication account
+        cursor.execute(
+            """
+            INSERT INTO authentication (password)
+            VALUES (SHA2(%s, 256))
+            """,
+            (password,)
+        )
+
+        login_id = cursor.lastrowid
+
+        # Create staff record
+        cursor.execute(
+            """
+            INSERT INTO staff (login_id, name, email)
+            VALUES (%s, %s, %s)
+            """,
+            (login_id, name, email)
+        )
+
+        conn.commit()
+
+        return {
+            "message": "Staff member created successfully",
+            "staff_id": cursor.lastrowid,
+            "login_id": login_id,
+            "name": name,
+            "email": email
+        }
+
+    except IntegrityError as error:
+        conn.rollback()
+        if error.errno == 1062:
+            raise ValueError("A staff account with this email already exists.") from None
+        raise
+
+    except Exception:
+        conn.rollback()
+        raise
+
+    finally:
+        cursor.close()
+        conn.close()
 
 def get_staff_audit():
     query = """

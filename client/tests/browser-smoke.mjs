@@ -75,6 +75,7 @@ try {
     const book = catalog.find((item) => item.ISBN === ISBN)
     if (book) Object.assign(book, { total_copies: total, available_copies: available })
   }
+  const staff = []
   let role = null
   let assessedFineCents = 0
   let apiRequests = 0
@@ -124,7 +125,20 @@ try {
       role = null
       body = { message: 'Signed out' }
     } else if (path === '/librarian/dashboard' && role === 'librarian') body = librarian
-    else if (path === '/readers/me' && role === 'reader')
+    else if (path === '/librarian/staff' && role === 'librarian') {
+      if (event.request.method === 'POST') {
+        const data = JSON.parse(event.request.postData)
+        assert.deepEqual(Object.keys(data).sort(), ['email', 'name', 'password'])
+        if (staff.some((member) => member.email === data.email)) {
+          status = 400
+          body = { detail: 'A staff account with this email already exists.' }
+        } else {
+          body = { staff_id: 7, login_id: 107, name: data.name, email: data.email }
+          staff.push(body)
+          status = 201
+        }
+      } else body = staff
+    } else if (path === '/readers/me' && role === 'reader')
       body = {
         ...reader.reader,
         fine_balance_cents: assessedFineCents,
@@ -752,6 +766,25 @@ try {
   await click('Members')
   await wait(text('5 members found'))
   await verifyPDFExport('Members')
+  await click('Staff Management')
+  await wait(text('No staff members found.'))
+  await fill('staff-name', 'Browser Librarian')
+  await fill('staff-email', 'staff@example.com')
+  await fill('staff-password', 'StaffTest123!')
+  await click('Create Staff Account')
+  await wait(text('Sign in with login ID 107.'))
+  await wait("document.querySelector('tbody').innerText.includes('Browser Librarian')")
+  assert.equal(await evaluate("document.getElementById('staff-password').value"), '')
+  await fill('staff-name', 'Duplicate Librarian')
+  await fill('staff-email', 'staff@example.com')
+  await fill('staff-password', 'StaffTest123!')
+  await click('Create Staff Account')
+  await wait(text('A staff account with this email already exists.'))
+  await reload()
+  await wait(text('LIBRARIAN DESK'))
+  await click('Staff Management')
+  await wait("document.querySelector('tbody')?.innerText.includes('staff@example.com')")
+  console.log('PASS staff creation, login ID, duplicate handling, and restored staff list')
   await logout()
   console.log(
     'PASS librarian invalid login, login, refresh restoration, catalog search, loans, members, logout',
@@ -779,6 +812,10 @@ try {
   await wait(text('LIBRARIAN DESK'))
   await click('Catalog')
   await wait(text('6 titles found'))
+  const requestsBeforeDemoStaff = apiRequests
+  await click('Staff Management')
+  await wait(text('Staff management is unavailable in demo mode.'))
+  assert.equal(apiRequests, requestsBeforeDemoStaff, 'Demo staff management makes no API requests')
   assert.deepEqual(exceptions, [], 'No browser JavaScript exceptions')
   console.log('PASS reader login and both demo dashboards; no browser JavaScript exceptions')
 } finally {

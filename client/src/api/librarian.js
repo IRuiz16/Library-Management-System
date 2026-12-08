@@ -32,6 +32,14 @@ export function getAllStaff(signal) {
   return request('/librarian/staff', { signal })
 }
 
+export function createStaff(details, signal) {
+  return request('/librarian/staff', {
+    method: 'POST',
+    body: JSON.stringify(details),
+    signal,
+  })
+}
+
 export function searchLibrarianCatalog(query, signal) {
   return request(`/librarian/search/catalog?q=${encodeURIComponent(query)}`, { signal })
 }

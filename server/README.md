@@ -112,3 +112,14 @@ Run isolated backend tests from the repository root:
 ```powershell
 uv run --project server python -m unittest discover -s server/tests -v
 ```
+
+Librarians can open **Staff Management** to create another librarian with a name,
+email, and password (8?128 characters). The generated login ID is shown after
+creation and in the staff list; use that ID and password on the sign-in screen.
+`POST /api/librarian/staff` requires a librarian session and creates both account
+records in one transaction. Demo mode does not create staff.
+
+For an existing database, run `database/staff_email.sql` once in MySQL Workbench
+before using staff management. It preserves existing staff and login IDs and
+assigns placeholder emails that you can replace. Fresh databases use the updated
+main setup script. Do not rebuild an existing database to apply this change.

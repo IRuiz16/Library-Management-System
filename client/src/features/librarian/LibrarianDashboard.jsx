@@ -16,6 +16,7 @@ import LibrarianOverview from './LibrarianOverview.jsx'
 import LibrarianLoans from './LibrarianLoans.jsx'
 import LibrarianMembers from './LibrarianMembers.jsx'
 import LibrarianHolds from './LibrarianHolds.jsx'
+import LibrarianManagement from './LibrarianManagement.jsx'
 
 export default function LibrarianDashboard({ account, demo, onLogout }) {
   const [library, setLibrary] = useState(account)
@@ -37,7 +38,7 @@ export default function LibrarianDashboard({ account, demo, onLogout }) {
 
   // Search using SQL through the backend
   useEffect(() => {
-    if (page === 'Overview' || page === 'Catalog' || demo) return
+    if (page === 'Overview' || page === 'Catalog' || page === 'Staff Management' || demo) return
 
     const controller = new AbortController()
 
@@ -135,7 +136,14 @@ export default function LibrarianDashboard({ account, demo, onLogout }) {
         <Brand />
         <p className="nav-label">LIBRARIAN DESK</p>
         <nav aria-label="Librarian navigation">
-          {['Overview', 'Catalog', 'Active Loans', 'Active Holds', 'Members'].map((item, index) => (
+          {[
+            'Overview',
+            'Catalog',
+            'Active Loans',
+            'Active Holds',
+            'Members',
+            'Staff Management',
+          ].map((item, index) => (
             <button
               key={item}
               className={page === item ? 'nav-item selected' : 'nav-item'}
@@ -143,7 +151,7 @@ export default function LibrarianDashboard({ account, demo, onLogout }) {
               aria-current={page === item ? 'page' : undefined}
             >
               <span className="nav-symbol" aria-hidden="true">
-                {['▦', '📚', '◷', '▤', '👤'][index]}
+                {['▦', '📚', '◷', '▤', '👤', '⚙'][index]}
               </span>
               {item}
               {page === item && <span className="nav-dot" />}
@@ -208,7 +216,9 @@ export default function LibrarianDashboard({ account, demo, onLogout }) {
                       ? 'Circulation & Loans'
                       : page === 'Active Holds'
                         ? 'Active Holds'
-                        : 'Registered Members'}
+                        : page === 'Staff Management'
+                          ? 'Staff Management'
+                          : 'Registered Members'}
               </h1>
               <p className="muted">
                 {page === 'Overview'
@@ -219,7 +229,9 @@ export default function LibrarianDashboard({ account, demo, onLogout }) {
                       ? 'Monitor active checkouts, due dates, and overdue books.'
                       : page === 'Active Holds'
                         ? 'Manage and monitor active holds.'
-                        : 'View registered library members and their active borrowing status.'}
+                        : page === 'Staff Management'
+                          ? 'Create librarian accounts and view current staff.'
+                          : 'View registered library members and their active borrowing status.'}
               </p>
             </div>
             <span className="reader-tag">LIBRARIAN PORTAL</span>
@@ -266,6 +278,8 @@ export default function LibrarianDashboard({ account, demo, onLogout }) {
           {page === 'Members' && (
             <LibrarianMembers query={query} setQuery={setQuery} filteredReaders={filteredReaders} />
           )}
+
+          {page === 'Staff Management' && <LibrarianManagement demo={demo} />}
 
           <footer className="dashboard-footer">
             <span>CHAPTER / LIBRARY MANAGEMENT SYSTEM</span>

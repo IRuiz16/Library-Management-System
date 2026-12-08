@@ -30,7 +30,8 @@ class LibrarianTests(unittest.TestCase):
         with test_database(self.path) as db:
             db.executescript('''
                 CREATE TABLE authentication (login_id INTEGER PRIMARY KEY AUTOINCREMENT, password TEXT NOT NULL);
-                CREATE TABLE staff (staff_id INTEGER PRIMARY KEY, login_id INTEGER, name TEXT);
+                CREATE TABLE staff (staff_id INTEGER PRIMARY KEY, login_id INTEGER UNIQUE REFERENCES authentication(login_id),
+                    name TEXT NOT NULL, email TEXT NOT NULL UNIQUE COLLATE NOCASE);
                 CREATE TABLE readers (reader_id INTEGER PRIMARY KEY AUTOINCREMENT, login_id INTEGER,
                     email TEXT UNIQUE, name TEXT, phone_no TEXT, address TEXT);
                 CREATE TABLE reader_sessions (token_hash TEXT PRIMARY KEY, reader_id INTEGER, expires_at TEXT);
@@ -72,7 +73,7 @@ class LibrarianTests(unittest.TestCase):
                 INSERT INTO reserve VALUES (1, 10, '9780141439518', 1, 1, '2020-01-01', '2020-01-15', NULL);
             ''')
             db.execute('INSERT INTO authentication VALUES (100, ?)', (hashlib.sha256(b'LibrarianTest123!').hexdigest(),))
-            db.execute("INSERT INTO staff VALUES (1, 100, 'Test Librarian')")
+            db.execute("INSERT INTO staff VALUES (1, 100, 'Test Librarian', 'librarian@example.com')")
         for target in ('config.db.connect_db', 'services.librarian_service.connect_db'):
             db_patch = patch(target, lambda: LibraryConnection(self.path))
             db_patch.start()
@@ -113,6 +114,65 @@ class LibrarianTests(unittest.TestCase):
             self.assertEqual(restored.get('/api/librarian/dashboard').status_code, 200)
         self.assertEqual(self.client.post('/api/librarian/logout').status_code, 200)
         self.assertEqual(self.client.get('/api/librarian/dashboard').status_code, 401)
+
+    def test_create_staff_requires_librarian_and_new_account_can_sign_in(self):
+        body = {'name': '  New Librarian  ', 'email': ' NEW@example.com ', 'password': 'StaffTest123!'}
+        self.assertEqual(self.client.post('/api/librarian/staff', json=body).status_code, 401)
+        self.client.post('/api/auth/register', json={
+            'name': 'Reader', 'email': 'reader@example.com', 'password': 'ReaderTest123!',
+        })
+        self.assertEqual(self.client.post('/api/librarian/staff', json=body).status_code, 401)
+        self.login()
+        response = self.client.post('/api/librarian/staff', json=body)
+        self.assertEqual(response.status_code, 201, response.text)
+        created = response.json()
+        self.assertEqual(created['name'], 'New Librarian')
+        self.assertEqual(created['email'], 'new@example.com')
+        self.assertNotIn('password', created)
+        self.assertIn({key: created[key] for key in ('staff_id', 'login_id', 'name', 'email')},
+                      self.client.get('/api/librarian/staff').json())
+        self.client.post('/api/librarian/logout')
+        response = self.client.post('/api/librarian/login', json={
+            'login_id': created['login_id'], 'password': body['password'],
+        })
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(self.client.get('/api/librarian/dashboard').json()['librarian']['name'], 'New Librarian')
+
+    def test_create_staff_rejects_invalid_input_and_duplicates(self):
+        self.login()
+        body = {'name': 'New Librarian', 'email': 'new@example.com', 'password': 'StaffTest123!'}
+        for invalid in ({'name': '   '}, {'name': 'x' * 81}, {'email': 'bad-email'},
+                        {'email': 'x' * 121}, {'password': 'short'}, {'password': 'x' * 129},
+                        {'unknown': 'value'}):
+            response = self.client.post('/api/librarian/staff', json={**body, **invalid})
+            self.assertEqual(response.status_code, 422, response.text)
+        for email in ('librarian@example.com', 'LIBRARIAN@example.com'):
+            response = self.client.post('/api/librarian/staff', json={**body, 'email': email})
+            self.assertEqual(response.status_code, 400, response.text)
+        with test_database(self.path) as db:
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM authentication').fetchone()[0], 1)
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM staff').fetchone()[0], 1)
+
+    def test_create_staff_rolls_back_account_on_insert_or_commit_failure(self):
+        self.login()
+        body = {'name': 'New Librarian', 'email': 'new@example.com', 'password': 'StaffTest123!'}
+        original = Cursor.execute
+        def reject_staff(cursor, statement, params=()):
+            if 'INSERT INTO staff' in statement:
+                raise IntegrityError('Duplicate email', errno=1062)
+            return original(cursor, statement, params)
+        with patch.object(Cursor, 'execute', reject_staff):
+            response = self.client.post('/api/librarian/staff', json=body)
+            self.assertEqual(response.status_code, 400, response.text)
+        class FailingConnection(LibraryConnection):
+            def commit(self):
+                raise OperationalError('Commit failed', errno=2003)
+        with patch('services.librarian_service.connect_db', lambda: FailingConnection(self.path)):
+            response = self.client.post('/api/librarian/staff', json=body)
+            self.assertEqual(response.status_code, 503, response.text)
+        with test_database(self.path) as db:
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM authentication').fetchone()[0], 1)
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM staff').fetchone()[0], 1)
 
     def test_searches_reports_and_inspection_remain_available(self):
         self.login()

@@ -25,6 +25,7 @@ CREATE TABLE staff (
     staff_id INT PRIMARY KEY AUTO_INCREMENT,
     login_id INT UNIQUE,
     name VARCHAR(80) NOT NULL,
+    email VARCHAR(120) NOT NULL UNIQUE,
     FOREIGN KEY (login_id) REFERENCES authentication(login_id)
         ON DELETE CASCADE
 ) ENGINE=InnoDB;
@@ -178,13 +179,13 @@ INSERT INTO publisher (publisher_id, name) VALUES
   (9, 'Willow Creek Books'),
   (10, 'Summit Ridge Media');
 
-INSERT INTO staff (staff_id, name) VALUES
-  (1, 'Nora Williams'),
-  (2, 'Owen Davis'),
-  (3, 'Leah Thompson'),
-  (4, 'Ethan Morales'),
-  (5, 'Maya Jackson'),
-  (6, 'Theo Collins');
+INSERT INTO staff (staff_id, name, email) VALUES
+  (1, 'Nora Williams', 'nora.williams@library.com'),
+  (2, 'Owen Davis', 'owen.davis@library.com'),
+  (3, 'Leah Thompson', 'leah.thompson@library.com'),
+  (4, 'Ethan Morales', 'ethan.morales@library.com'),
+  (5, 'Maya Jackson', 'maya.jackson@library.com'),
+  (6, 'Theo Collins', 'theo.collins@library.com');
 
 INSERT INTO readers (reader_id, email, name, phone_no, address) VALUES
   (1, 'reader01@example.com', 'Avery Bennett', '555-010-0001', '100 Sample Street, Milwaukee, WI'),

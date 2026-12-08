@@ -1,8 +1,9 @@
 
 from fastapi import APIRouter, Request, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 from controllers import librarian_controller
 from dependencies import check_librarian
+from routes.auth_route import LoginInput
 
 router = APIRouter(prefix="/librarian", tags=["Librarian"])
 
@@ -86,6 +87,28 @@ def books_for_inspection(request: Request):
 def staff_list(request: Request):
     check_librarian(request)
     return librarian_controller.get_staff()
+
+class StaffCreateRequest(LoginInput):
+    password: str = Field(min_length=8, max_length=128)
+    name: str = Field(min_length=1, max_length=80)
+
+    @field_validator('name')
+    @classmethod
+    def clean_name(cls, value):
+        value = value.strip()
+        if not value:
+            raise ValueError("Enter the staff member's full name.")
+        return value
+
+
+@router.post("/staff", status_code=201)
+def create_staff(data: StaffCreateRequest, request: Request):
+    check_librarian(request)
+    try:
+        return librarian_controller.create_staff(data.name, data.email, data.password)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from None
+
 
 @router.get("/reports/staff-activity")
 def staff_activity(request: Request):
