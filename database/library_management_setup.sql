@@ -112,7 +112,6 @@ CREATE TABLE IF NOT EXISTS book_holds (
     INDEX idx_reader_holds (reader_id, status, hold_id)
 ) ENGINE=InnoDB;
 
-
 CREATE TABLE reports (
   report_no INT PRIMARY KEY AUTO_INCREMENT,
   issue VARCHAR(255) NOT NULL,
