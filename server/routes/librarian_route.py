@@ -1,6 +1,6 @@
 
 from fastapi import APIRouter, Request, HTTPException, Query
-from pydantic import BaseModel, Field, field_validator
+from pydantic import AliasChoices, BaseModel, Field, field_validator
 from controllers import librarian_controller
 from dependencies import check_librarian
 from routes.auth_route import LoginInput
@@ -8,15 +8,16 @@ from routes.auth_route import LoginInput
 router = APIRouter(prefix="/librarian", tags=["Librarian"])
 
 class LoginRequest(BaseModel):
-    login_id: int
+    # Accept the existing login_id payload as well as the branch's identifier.
+    identifier: str | int = Field(validation_alias=AliasChoices('identifier', 'login_id'))
     password: str
 
 @router.post("/login")
 def librarian_login(data: LoginRequest, request: Request):
-    librarian = librarian_controller.login(data.login_id, data.password)
+    librarian = librarian_controller.login(str(data.identifier).strip(), data.password)
 
     if not librarian:
-        raise HTTPException(status_code=401, detail="Invalid librarian ID or password")
+        raise HTTPException(status_code=401, detail="Invalid librarian ID/email or password")
 
     request.session["librarian_login_id"] = librarian["login_id"]
     request.session["librarian_staff_id"] = librarian["staff_id"]

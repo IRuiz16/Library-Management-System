@@ -26,21 +26,31 @@ export default function Login({ onLogin, initialError = '' }) {
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), 15000)
     try {
-      const type = !registering && /^\d+$/.test(email.trim()) ? 'librarian' : 'reader'
-      const account = registering
-        ? await registerAccount(
-            {
-              name: name.trim(),
-              email: email.trim(),
-              password,
-              phone_no: phone.trim() || null,
-              address: address.trim() || null,
-            },
-            controller.signal,
-          )
-        : type === 'librarian'
-          ? await signInLibrarian(email.trim(), password, controller.signal)
-          : await signIn(email.trim(), password, controller.signal)
+      let type = 'reader'
+      let account
+      if (registering) {
+        account = await registerAccount(
+          {
+            name: name.trim(),
+            email: email.trim(),
+            password,
+            phone_no: phone.trim() || null,
+            address: address.trim() || null,
+          },
+          controller.signal,
+        )
+      } else if (/^\d+$/.test(email.trim())) {
+        type = 'librarian'
+        account = await signInLibrarian(email.trim(), password, controller.signal)
+      } else {
+        try {
+          account = await signInLibrarian(email.trim(), password, controller.signal)
+          type = 'librarian'
+        } catch (err) {
+          if (err.status !== 401) throw err
+          account = await signIn(email.trim(), password, controller.signal)
+        }
+      }
       onLogin({ type, account }, false)
     } catch (err) {
       setError(

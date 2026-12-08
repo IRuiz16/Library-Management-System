@@ -314,18 +314,24 @@ def get_staff_audit():
     """
     return run_query(query)
 
-def authenticate_librarian(login_id, password):
+def authenticate_librarian(identifier, password):
     query = """
         SELECT
             s.staff_id,
             s.login_id,
-            s.name
+            s.name,
+            s.email
         FROM staff s
         JOIN authentication a ON s.login_id = a.login_id
-        WHERE s.login_id = %s
+        WHERE (s.email = %s OR CAST(s.login_id AS CHAR) = %s)
           AND a.password = SHA2(%s, 256)
     """
-    return run_query(query, (login_id, password), fetch_one=True)
+
+    return run_query(
+        query,
+        (identifier, identifier, password),
+        fetch_one=True
+    )
 
 def get_available_copies(ISBN):
     query = """

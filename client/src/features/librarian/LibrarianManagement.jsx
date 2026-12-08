@@ -75,7 +75,9 @@ export default function LibrarianManagement({ demo }) {
       setName('')
       setEmail('')
       setPassword('')
-      setSuccess(`Staff member created successfully. Sign in with login ID ${created.login_id}.`)
+      setSuccess(
+        `Staff member created successfully. Sign in with ${created.email} or login ID ${created.login_id}.`,
+      )
 
       await loadStaff()
     } catch (err) {

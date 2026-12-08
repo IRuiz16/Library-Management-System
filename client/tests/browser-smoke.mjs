@@ -114,7 +114,16 @@ try {
       body = { message: 'Created' }
     } else if (path === '/auth/login' || path === '/librarian/login') {
       const data = JSON.parse(event.request.postData)
-      if (data.password === 'wrong') {
+      if (path === '/librarian/login') {
+        assert.equal(typeof data.identifier, 'string')
+        assert.equal(data.login_id, undefined)
+      }
+      if (
+        data.password === 'wrong' ||
+        (path === '/librarian/login' &&
+          !/^\d+$/.test(data.identifier) &&
+          !staff.some((member) => member.email === data.identifier))
+      ) {
         status = 401
         body = { detail: 'Invalid credentials' }
       } else {
@@ -772,7 +781,7 @@ try {
   await fill('staff-email', 'staff@example.com')
   await fill('staff-password', 'StaffTest123!')
   await click('Create Staff Account')
-  await wait(text('Sign in with login ID 107.'))
+  await wait(text('Sign in with staff@example.com or login ID 107.'))
   await wait("document.querySelector('tbody').innerText.includes('Browser Librarian')")
   assert.equal(await evaluate("document.getElementById('staff-password').value"), '')
   await fill('staff-name', 'Duplicate Librarian')
@@ -789,6 +798,13 @@ try {
   console.log(
     'PASS librarian invalid login, login, refresh restoration, catalog search, loans, members, logout',
   )
+
+  await fill('email', 'staff@example.com')
+  await fill('password', 'StaffTest123!')
+  await click('Sign in')
+  await wait(text('LIBRARIAN DESK'))
+  await logout()
+  console.log('PASS staff email sign-in')
 
   await fill('email', 'browser@example.com')
   await fill('password', 'LibraryTest123!')

@@ -34,11 +34,11 @@ export async function registerAccount(details, signal) {
   }
 }
 
-export async function signInLibrarian(loginId, password, signal) {
+export async function signInLibrarian(identifier, password, signal) {
   await request('/librarian/login', {
     method: 'POST',
     body: JSON.stringify({
-      login_id: Number(loginId),
+      identifier: String(identifier).trim(),
       password,
     }),
     signal,

@@ -115,6 +115,24 @@ class LibrarianTests(unittest.TestCase):
         self.assertEqual(self.client.post('/api/librarian/logout').status_code, 200)
         self.assertEqual(self.client.get('/api/librarian/dashboard').status_code, 401)
 
+    def test_librarian_accepts_email_identifier_and_legacy_id(self):
+        for body in (
+            {'identifier': ' librarian@example.com '},
+            {'identifier': 'LIBRARIAN@example.com'},
+            {'identifier': '100'},
+            {'login_id': 100},
+        ):
+            with self.subTest(body=body):
+                response = self.client.post('/api/librarian/login', json={**body, 'password': 'LibrarianTest123!'})
+                self.assertEqual(response.status_code, 200, response.text)
+                self.assertEqual(response.json()['librarian']['email'], 'librarian@example.com')
+                self.assertEqual(self.client.get('/api/librarian/dashboard').status_code, 200)
+                self.client.post('/api/librarian/logout')
+        for identifier in ('missing@example.com', "x' OR 1=1 --", 'librarian@example.com'):
+            response = self.client.post('/api/librarian/login', json={'identifier': identifier, 'password': 'wrong'})
+            self.assertEqual(response.status_code, 401, response.text)
+        self.assertEqual(self.client.get('/api/librarian/dashboard').status_code, 401)
+
     def test_create_staff_requires_librarian_and_new_account_can_sign_in(self):
         body = {'name': '  New Librarian  ', 'email': ' NEW@example.com ', 'password': 'StaffTest123!'}
         self.assertEqual(self.client.post('/api/librarian/staff', json=body).status_code, 401)
@@ -134,6 +152,13 @@ class LibrarianTests(unittest.TestCase):
         self.client.post('/api/librarian/logout')
         response = self.client.post('/api/librarian/login', json={
             'login_id': created['login_id'], 'password': body['password'],
+        })
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(self.client.get('/api/librarian/dashboard').json()['librarian']['name'], 'New Librarian')
+
+        self.client.post('/api/librarian/logout')
+        response = self.client.post('/api/librarian/login', json={
+            'identifier': created['email'], 'password': body['password'],
         })
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(self.client.get('/api/librarian/dashboard').json()['librarian']['name'], 'New Librarian')

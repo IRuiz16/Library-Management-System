@@ -1,8 +1,8 @@
 
 from services import librarian_service
 
-def login(login_id, password):
-    return librarian_service.authenticate_librarian(login_id, password)
+def login(identifier, password):
+    return librarian_service.authenticate_librarian(identifier, password)
 
 def get_dashboard():
     return {
