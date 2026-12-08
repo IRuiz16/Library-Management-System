@@ -1,7 +1,7 @@
 import { request } from './client.js'
 
-export function getMyHolds(signal) {
-  return request('/readers/me/holds', { signal })
+export function getMyHolds(signal, includeHistory = false) {
+  return request(`/readers/me/holds${includeHistory ? '?include_history=true' : ''}`, { signal })
 }
 
 export function placeBookHold(ISBN, signal) {

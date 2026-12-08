@@ -80,7 +80,21 @@ and fair copies are available unless checked out; copies in repair are unavailab
 Deletion requires confirmation, and the server preserves loan history. Successful
 changes refresh the catalog and dashboard totals. The demo catalog remains read-only.
 
-Select **Search books** in the reader sidebar. Search all fields or choose title, author, or ISBN; filter by availability. Each result shows available and total physical copies. Select the cover or title for the summary, publisher, publication year, genre, ISBN, and copy counts. Titles with zero available copies offer **Place hold**. Duplicate waiting holds are prevented; **Your holds** shows queue positions and a **Cancel hold** action. Available books are checked out through a librarian.
+Select **Search books** in the reader sidebar. Search all fields or choose title, author, or ISBN; filter by availability. Each result shows available and total physical copies. Select the cover or title for the summary, publisher, publication year, genre, ISBN, and copy counts. Titles with zero available copies offer **Place hold**. Duplicate waiting holds are prevented. Available books are checked out through a librarian.
+
+The reader's **Books** page combines loans and holds, with **All books**, **Current loans**, **Books on hold**, **History**, and **Overdue books** filters. Search by title, author, or ISBN within each filter. Current loans include overdue books; books due today are not overdue. History includes returned loans and cancelled or fulfilled holds. Separate rows preserve each checkout and hold event, including repeated activity for the same title. Waiting holds show queue positions and a **Cancel hold** action. Holds share state with catalog actions, and entering Books refreshes loans and hold history without loading the catalog. Demo holds follow the same flow locally.
+
+**My profile** shows the fine balance beside the reader's name. Overdue returns
+cost $0.25 per day; balances of $5.00 or more block new holds. The server enforces
+eligibility, and the catalog explains disabled hold actions. Account data is
+refreshed when moving between reader pages. **Pay fees online (demo)** shows
+prefilled, read-only fictional card and billing fields. Submitting **Pay [amount]
+(demo)** applies exactly the displayed balance as a simulated payment, updates
+the profile, and restores hold eligibility when the balance falls below $5.00.
+Only the amount and a retry reference are submitted; card and billing details
+are never sent or saved. No real money is charged. The demo account starts with
+$1.50 in fictional fines and handles its payment locally. Signed-in accounts
+persist simulated credits across refreshes through the API.
 
 In demo mode, holds use fictional data and last for the current demo session, including navigation between pages. Signing out or refreshing clears them. Live holds persist in MySQL across logout and refresh.
 

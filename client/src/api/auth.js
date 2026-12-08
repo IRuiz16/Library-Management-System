@@ -1,8 +1,9 @@
 import { request } from './client.js'
+import { getMyLoans } from './reader.js'
 
 export async function getAccount(signal, notifyExpiration = true) {
   const reader = await request('/readers/me', { signal, notifyExpiration })
-  const loans = await request('/readers/me/loans', { signal, notifyExpiration })
+  const loans = await getMyLoans(signal, notifyExpiration)
   if (!reader || typeof reader.name !== 'string' || !Array.isArray(loans)) {
     throw new Error('The library service returned an unexpected account format.')
   }
